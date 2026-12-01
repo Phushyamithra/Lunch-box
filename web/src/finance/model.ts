@@ -205,6 +205,59 @@ export function withPlanFrom(old: FinanceSettings, next: FinanceSettings, from: 
   return { ...next, planHistory: [...kept, { until, values: planValues(old) }] };
 }
 
+/** The month after / before `ym` (YYYY-MM). */
+const shiftMonth = (ym: string, by: number): string => {
+  const [y, m] = ym.split('-').map(Number);
+  const t = y * 12 + (m - 1) + by;
+  return `${Math.floor(t / 12)}-${String((t % 12) + 1).padStart(2, '0')}`;
+};
+
+/**
+ * Change one fixed or periodic cost's amount for the months from `from` to
+ * `to` (inclusive; null = from then on), leaving every other month's plan as
+ * it was. Works on any month, past ones included: the plan history is cut at
+ * the edges of the range and joined back where values match again.
+ */
+export function withCostAmount(s: FinanceSettings, kind: 'fixed' | 'periodic', id: string, amount: Paise, from: string, to: string | null): FinanceSettings {
+  // The plan as runs of months: [start, until] → values (start '' = always before; until null = from then on).
+  type Run = { start: string; until: string | null; values: PlanValues };
+  let start = '';
+  const runs: Run[] = [];
+  for (const h of s.planHistory ?? []) {
+    runs.push({ start, until: h.until, values: h.values });
+    start = shiftMonth(h.until, 1);
+  }
+  runs.push({ start, until: null, values: planValues(s) });
+  // Cut runs so the range's edges fall on run boundaries.
+  const cut = (at: string) => {
+    const i = runs.findIndex((r) => r.start < at && (r.until === null || at <= r.until));
+    if (i < 0) return;
+    const r = runs[i];
+    runs.splice(i, 1, { ...r, until: shiftMonth(at, -1) }, { ...r, start: at });
+  };
+  cut(from);
+  if (to) cut(shiftMonth(to, 1));
+  const inRange = (r: Run) => r.start >= from && (to === null || (r.until !== null && r.until <= to));
+  const edited = runs.map((r) => {
+    if (!inRange(r)) return r;
+    const v = r.values;
+    const values: PlanValues =
+      kind === 'fixed'
+        ? { ...v, fixed: v.fixed.map((f) => (f.id === id ? { ...f, amount } : f)) }
+        : { ...v, periodic: v.periodic.map((p) => (p.id === id ? { ...p, amount } : p)) };
+    return { ...r, values };
+  });
+  // Join neighbours that ended up the same.
+  const merged: Run[] = [];
+  for (const r of edited) {
+    const last = merged[merged.length - 1];
+    if (last && JSON.stringify(last.values) === JSON.stringify(r.values)) merged[merged.length - 1] = { ...last, until: r.until };
+    else merged.push(r);
+  }
+  const current = merged[merged.length - 1].values;
+  return { ...s, ...current, planHistory: merged.slice(0, -1).map((r) => ({ until: r.until as string, values: r.values })) };
+}
+
 export interface BalanceCheck extends Stamped {
   date: string;
   amount: Paise;

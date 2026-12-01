@@ -1,5 +1,6 @@
 import ChevronLeftRoundedIcon from '@mui/icons-material/ChevronLeftRounded';
 import ChevronRightRoundedIcon from '@mui/icons-material/ChevronRightRounded';
+import EditRoundedIcon from '@mui/icons-material/EditRounded';
 import { Alert, Box, Chip, Collapse, IconButton, LinearProgress, Stack, Typography, Button } from '@mui/material';
 import dayjs from 'dayjs';
 import { useMemo, useState } from 'react';
@@ -7,6 +8,7 @@ import { useNavigate } from 'react-router-dom';
 import { Card, Metric } from '../fitness/ui';
 import { addMonths, budgetMonth, cycleRange, monthSummary, savingsState, upcoming } from './engine';
 import { budgetTimeline } from './reports';
+import { CostEditDialog, type CostRef } from './CostEditDialog';
 import { useFinance } from './FinanceContext';
 import { formatINR, type Paise } from './model';
 
@@ -43,6 +45,7 @@ export default function MonthPage() {
   const current = doc ? budgetMonth(doc, today) : today.slice(0, 7);
   const [month, setMonth] = useState(current);
   const [how, setHow] = useState(false);
+  const [editing, setEditing] = useState<CostRef[] | null>(null);
   const m = useMemo(() => (doc ? monthSummary(doc, month, today) : null), [doc, month, today]);
   const sav = useMemo(() => (doc ? savingsState(doc, today) : null), [doc, today]);
   const next = useMemo(() => (doc ? upcoming(doc, today) : []), [doc, today]);
@@ -117,9 +120,12 @@ export default function MonthPage() {
       </Card>
 
       <Card title="🏠 Committed">
+        <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5 }}>
+          Paid a different price (a discount, a new fee)? Tap ✎ to change the plan for {monthName(month)} only, or from then on.
+        </Typography>
         <Stack spacing={1}>
           {m.committed.map((c) => (
-            <Stack key={c.category} direction="row" justifyContent="space-between" alignItems="baseline" spacing={1}>
+            <Stack key={c.category} direction="row" justifyContent="space-between" alignItems="center" spacing={1}>
               <Box sx={{ minWidth: 0 }}>
                 <Typography variant="body2" sx={{ fontWeight: 600 }}>
                   {c.items.map((i) => i.name).join(' + ')}
@@ -128,13 +134,19 @@ export default function MonthPage() {
                   {c.logged === 0 ? 'Not logged; counted as paid' : c.logged > c.planned ? `Logged ${formatINR(c.logged)}: ${formatINR(c.logged - c.planned)} over plan` : `Logged ${formatINR(c.logged)}`}
                 </Typography>
               </Box>
-              <Typography variant="body2" sx={{ fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>
-                {formatINR(c.counted)}
-              </Typography>
+              <Stack direction="row" alignItems="center" spacing={0.25} sx={{ mr: -1 }}>
+                <Typography variant="body2" sx={{ fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>
+                  {formatINR(c.counted)}
+                </Typography>
+                <IconButton size="small" aria-label={`Change planned amount: ${c.items.map((i) => i.name).join(' + ')}`} onClick={() => setEditing(c.items.map((i) => ({ id: i.id, name: i.name, kind: i.kind })))}>
+                  <EditRoundedIcon fontSize="small" />
+                </IconButton>
+              </Stack>
             </Stack>
           ))}
         </Stack>
       </Card>
+      {editing && <CostEditDialog items={editing} month={month} onClose={() => setEditing(null)} />}
 
       <Card title="🎚️ Budgets">
         <Stack spacing={1.75}>

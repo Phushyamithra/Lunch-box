@@ -1,7 +1,9 @@
-import { Alert, Box, Chip, Stack, Table, TableBody, TableCell, TableHead, TableRow, Typography } from '@mui/material';
+import EditRoundedIcon from '@mui/icons-material/EditRounded';
+import { Alert, Box, Chip, IconButton, Stack, Table, TableBody, TableCell, TableHead, TableRow, Typography } from '@mui/material';
 import dayjs from 'dayjs';
 import { useMemo, useState } from 'react';
 import { Card } from '../fitness/ui';
+import { CostEditDialog, type CostRef } from './CostEditDialog';
 import { useFinance } from './FinanceContext';
 import { budgetMonth, formatINR, type Paise } from './model';
 import { Bar } from './MonthPage';
@@ -84,6 +86,7 @@ export function YearlyBillsCard() {
   const today = dayjs().format('YYYY-MM-DD');
   const funds = useMemo(() => (doc ? sinkingFunds(doc.settings, today) : []), [doc, today]);
   const peaks = useMemo(() => (doc ? peakMonths(doc.settings, today) : []), [doc, today]);
+  const [editing, setEditing] = useState<{ item: CostRef; month: string } | null>(null);
   if (!doc) return null;
   const total = funds.reduce((a, f) => a + f.monthly, 0);
   const max = Math.max(...peaks.map((p) => p.committed), 1);
@@ -110,10 +113,17 @@ export function YearlyBillsCard() {
                   {funds.map((f) => (
                     <TableRow key={f.id}>
                       <TableCell>
-                        {f.name}
-                        <Typography variant="caption" color="text.secondary" component="div">
-                          {formatINR(f.amount)} × {f.months.length}/yr
-                        </Typography>
+                        <Stack direction="row" alignItems="center" spacing={0.5} sx={{ ml: -1 }}>
+                          <IconButton size="small" aria-label={`Change planned amount: ${f.name}`} onClick={() => setEditing({ item: { id: f.id, name: f.name, kind: 'periodic' }, month: f.nextDue })}>
+                            <EditRoundedIcon fontSize="small" />
+                          </IconButton>
+                          <Box>
+                            {f.name}
+                            <Typography variant="caption" color="text.secondary" component="div">
+                              {formatINR(f.amount)} × {f.months.length}/yr
+                            </Typography>
+                          </Box>
+                        </Stack>
                       </TableCell>
                       <TableCell align="right" sx={{ fontVariantNumeric: 'tabular-nums' }}>
                         {formatINR(f.monthly)}
@@ -133,7 +143,7 @@ export function YearlyBillsCard() {
               </Table>
             </Box>
             <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
-              Setting aside {formatINR(total)} a month smooths these out. Your projections already count each bill in its own month.
+              Setting aside {formatINR(total)} a month smooths these out. Your projections already count each bill in its own month. Tap ✎ to change a bill’s price (just the next one, or from then on).
             </Typography>
           </>
         )}
@@ -165,6 +175,7 @@ export function YearlyBillsCard() {
           Committed costs per month (fixed + periodic). Highlighted: more than 5% above a usual month.
         </Typography>
       </Card>
+      {editing && <CostEditDialog items={[editing.item]} month={editing.month} onClose={() => setEditing(null)} />}
     </>
   );
 }

@@ -32,6 +32,8 @@ const nextDay = (d: string) => new Date(Date.parse(`${d}T00:00:00Z`) + 86400000)
 // ---------- plan for a month ----------
 
 export interface PlannedItem {
+  /** The fixed or periodic cost it comes from. */
+  id: string;
   name: string;
   amount: Paise;
   kind: 'fixed' | 'periodic';
@@ -53,8 +55,8 @@ export function commitmentsFor(s0: FinanceSettings, ym: string): Commitment[] {
     c.items.push(item);
     by.set(category, c);
   };
-  for (const f of s.fixed) if (!f.endsOn || ym <= f.endsOn) add(f.category, { name: f.name, amount: f.amount, kind: 'fixed' });
-  for (const p of s.periodic) if (p.months.includes(month)) add(p.category, { name: p.name, amount: p.amount, kind: 'periodic' });
+  for (const f of s.fixed) if (!f.endsOn || ym <= f.endsOn) add(f.category, { id: f.id, name: f.name, amount: f.amount, kind: 'fixed' });
+  for (const p of s.periodic) if (p.months.includes(month)) add(p.category, { id: p.id, name: p.name, amount: p.amount, kind: 'periodic' });
   return [...by.values()];
 }
 
