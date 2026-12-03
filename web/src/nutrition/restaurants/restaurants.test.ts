@@ -38,9 +38,45 @@ describe('restaurant menus', () => {
     expect(inferDiet('McSpicy Chicken Burger')).toBe('nonveg');
     expect(inferDiet('McEgg Burger')).toBe('egg');
     expect(inferDiet('McAloo Tikki')).toBe('veg');
-    expect(searchMenu('mcveggie').map((i) => i.name)).toEqual(['McVeggie Burger']);
+    expect(searchMenu('mcveggie').map((i) => `${i.chain}: ${i.name}`)).toEqual(['mcdonalds: McVeggie Burger', 'mcdonalds-ws: McVeggie Burger', 'mcdonalds-ws: McVeggie Double Patty Burger']);
     expect(searchMenu('dominos farmhouse').map((i) => i.name)).toEqual(['Farmhouse']);
     expect(searchMenu('')).toEqual([]);
+  });
+});
+
+describe('Taco Bell and McDonald’s West & South', () => {
+  it('carries every row of both sheets that has a name and sane values', () => {
+    expect(MENU.filter((i) => i.chain === 'taco-bell').length).toBe(105);
+    const ws = MENU.filter((i) => i.chain === 'mcdonalds-ws');
+    expect(ws.length).toBe(116);
+    expect(ws.reduce((a, i) => a + i.options.length, 0)).toBe(165);
+  });
+
+  it('every row adds up to its calories (catches transcription slips)', () => {
+    const off = MENU.filter((i) => i.chain === 'taco-bell' || i.chain === 'mcdonalds-ws').flatMap((i) =>
+      i.options.filter((o) => o.kcal > 30 && Math.abs(4 * o.protein + 4 * o.carbs + 9 * o.fat - o.kcal) > o.kcal * 0.15).map((o) => `${i.name} ${o.label}`),
+    );
+    expect(off).toEqual([]);
+    // No serving holds more protein, carbs and fat than it weighs.
+    const heavy = MENU.filter((i) => i.chain === 'taco-bell' || i.chain === 'mcdonalds-ws').flatMap((i) =>
+      i.options.filter((o) => o.grams && o.protein + o.carbs + o.fat > o.grams * 1.02).map((o) => `${i.name} ${o.label}`),
+    );
+    expect(heavy).toEqual([]);
+  });
+
+  it('McCafé lattes and cappuccinos come by size, as printed', () => {
+    const latte = searchMenu('mcdonalds west latte').find((i) => i.name === 'Latte')!;
+    expect(latte.options.map((o) => o.label)).toEqual(['Small', 'Regular', 'Large']);
+    expect(latte.options[0]).toMatchObject({ grams: 236.5, kcal: 147.72, protein: 7.12 });
+    expect(searchMenu('cappuccino').some((i) => i.chain === 'mcdonalds-ws' && i.name === 'Cappuccino')).toBe(true);
+  });
+
+  it('marks Taco Bell veg and non-veg from the item names', () => {
+    const tb = (n: string) => MENU.find((i) => i.chain === 'taco-bell' && i.name === n)!;
+    expect(tb('Naked Chicken Taco').diet).toBe('nonveg');
+    expect(tb('Crunchy Taco Supreme Veg').diet).toBe('veg');
+    expect(tb('Smokin Grilled NCT').diet).toBe('nonveg');
+    expect(tb('Banger Protein Salad - Veg').options[0].sugar).toBeNull(); // printed as BLQ
   });
 });
 

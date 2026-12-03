@@ -23,7 +23,7 @@ export interface RawMenuItem {
   options: RawOption[];
 }
 
-export type ChainId = 'mcdonalds' | 'dominos' | 'california-burrito';
+export type ChainId = 'mcdonalds' | 'mcdonalds-ws' | 'dominos' | 'california-burrito' | 'taco-bell';
 
 export interface Chain {
   id: ChainId;

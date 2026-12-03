@@ -227,6 +227,11 @@ export const INGREDIENTS: IngredientDef[] = [
   { ref: 'usda:cheese_puffs', code: 'ing-cheese-puffs', name: 'Cheese puffs', aliases: 'cheetos kurkure puffs corn puffs', category: 'Snacks & street food', portions: [{ label: '1 handful', grams: 28 }, { label: '1 small pack', grams: 30 }] },
   { ref: 'usda:lotus_seeds', code: 'ing-makhana', name: 'Makhana (fox nuts / lotus seeds), dry', aliases: 'phool makhana fox nut lotus seed', category: 'Snacks & street food', portions: [{ label: '1 cup', grams: 8 }, { label: '1 handful', grams: 10 }] },
   { ref: 'K002', code: 'ing-coconut-water', name: 'Coconut water', aliases: 'nariyal pani elaneer', category: 'Beverages', basis: '100ml', portions: [glass] },
+  // Plain coffee drinks (USDA FNDDS)
+  { ref: 'usda:latte', code: 'ing-latte', name: 'Latte, plain (no sugar)', aliases: 'cafe latte coffee milk caffe latte', category: 'Beverages', basis: '100ml', portions: [{ label: '1 small (240 ml)', grams: 240 }, { label: '1 regular (360 ml)', grams: 360 }, { label: '1 large (480 ml)', grams: 480 }] },
+  { ref: 'usda:latte_nonfat', code: 'ing-latte-skim', name: 'Latte, plain, skim milk (no sugar)', aliases: 'cafe latte nonfat skinny coffee', category: 'Beverages', basis: '100ml', portions: [{ label: '1 small (240 ml)', grams: 240 }, { label: '1 regular (360 ml)', grams: 360 }, { label: '1 large (480 ml)', grams: 480 }] },
+  { ref: 'usda:cappuccino', code: 'ing-cappuccino', name: 'Cappuccino, plain (no sugar)', aliases: 'coffee milk foam', category: 'Beverages', basis: '100ml', portions: [{ label: '1 small (240 ml)', grams: 240 }, { label: '1 regular (360 ml)', grams: 360 }, { label: '1 large (480 ml)', grams: 480 }] },
+  { ref: 'usda:cappuccino_nonfat', code: 'ing-cappuccino-skim', name: 'Cappuccino, plain, skim milk (no sugar)', aliases: 'coffee nonfat skinny', category: 'Beverages', basis: '100ml', portions: [{ label: '1 small (240 ml)', grams: 240 }, { label: '1 regular (360 ml)', grams: 360 }, { label: '1 large (480 ml)', grams: 480 }] },
 ];
 
 // Typical spice/aromatic amounts are left out: they add little energy.

@@ -32,6 +32,11 @@ export const USDA: Record<string, RefNutrients & { name: string; fdcId: number }
   mozzarella: { fdcId: 170845, name: 'Cheese, mozzarella, whole milk', kcal: 299, protein: 22.2, fat: 22.1, carbs: 2.4, fibre: 0, sugar: 0, sodium_mg: 486 },
   cream_cheese: { fdcId: 173418, name: 'Cheese, cream', kcal: 350, protein: 6.15, fat: 34.4, carbs: 5.52, fibre: 0, sugar: 3.76, sodium_mg: 314 },
   // Popcorn and snacks, fetched 2026-11-22. Lotus seeds have no fibre or sugar in their record.
+  // Plain coffee drinks (FNDDS, no sugar or flavour), fetched 2026-12-03. "2% or whole milk" / "nonfat" as USDA describes them.
+  latte: { fdcId: 2710386, name: 'Coffee, Latte (plain, 2% or whole milk)', kcal: 43, protein: 2.81, fat: 1.61, carbs: 4.35, fibre: 0, sugar: 4.06, sodium_mg: 35 },
+  latte_nonfat: { fdcId: 2710387, name: 'Coffee, Latte, nonfat (plain)', kcal: 30, protein: 2.87, fat: 0.1, carbs: 4.37, fibre: 0, sugar: 4.2, sodium_mg: 36 },
+  cappuccino: { fdcId: 2710472, name: 'Coffee, Cappuccino (plain, 2% or whole milk)', kcal: 27, protein: 1.71, fat: 0.99, carbs: 2.75, fibre: 0, sugar: 2.46, sodium_mg: 23 },
+  cappuccino_nonfat: { fdcId: 2710473, name: 'Coffee, Cappuccino, nonfat (plain)', kcal: 19, protein: 1.75, fat: 0.07, carbs: 2.76, fibre: 0, sugar: 2.54, sodium_mg: 24 },
   popcorn_air: { fdcId: 167959, name: 'Snacks, popcorn, air-popped', kcal: 387, protein: 12.9, fat: 4.54, carbs: 63.3, fibre: 14.5, sugar: 0.87, sodium_mg: 8 },
   popcorn_oil_salted: { fdcId: 170247, name: 'Snacks, popcorn, oil-popped, white popcorn, salt added', kcal: 500, protein: 9, fat: 28.1, carbs: 47.2, fibre: 10, sugar: null, sodium_mg: 884 },
   popcorn_microwave: { fdcId: 167549, name: 'Snacks, popcorn, oil-popped, microwave, regular flavor, no trans fat', kcal: 583, protein: 7.29, fat: 43.6, carbs: 37, fibre: 8.1, sugar: 0.46, sodium_mg: 909 },

@@ -7,15 +7,24 @@ import type { DietType, Nutrients } from '../foodLog';
 import { CB_ITEMS, CB_SIDES, CB_SOURCE } from './californiaBurrito';
 import { DOMINOS, DOMINOS_SOURCE } from './dominos';
 import { MCDONALDS, MCD_SOURCE } from './mcdonalds';
+import { MCDONALDS_WS, MCD_WS_SOURCE } from './mcdonaldsWS';
+import { TACO_BELL, TB_SOURCE } from './tacoBell';
 import type { Chain, ChainId, MenuItem, RawMenuItem, RawOption } from './types';
 
 export const CHAINS: Chain[] = [
   {
     id: 'mcdonalds',
-    name: "McDonald's India",
+    name: "McDonald's India (North & East)",
     emoji: '🍔',
     source: MCD_SOURCE,
-    coverage: 'Full booklet for North & East India (Connaught Plaza). West & South stores (Westlife) use their own booklet; values are close but can differ.',
+    coverage: 'Full booklet for North & East India (Connaught Plaza). In the West or South (Mumbai, Bengaluru, Chennai, Hyderabad…), use the West & South menu.',
+  },
+  {
+    id: 'mcdonalds-ws',
+    name: "McDonald's India (West & South)",
+    emoji: '🍟',
+    source: MCD_WS_SOURCE,
+    coverage: 'The West & South booklet (Westlife), with McCafé: latte, cappuccino, flat white, mocha, hot chocolate, frappes and teas by size. Left out: 14 rows printed without a name (mostly breakfast, in the North & East menu) and 2 with impossible values (Veg Nuggets 2 pc, ketchup sachet).',
   },
   {
     id: 'dominos',
@@ -30,6 +39,13 @@ export const CHAINS: Chain[] = [
     emoji: '🌯',
     source: CB_SOURCE,
     coverage: 'Build your burrito or bowl from the chain’s own per-ingredient values, plus sides, desserts (Chocodilla, Churros), quesadillas, Overcrowded tacos, nachos and munchies, and dips. Build-your-own tacos (one / three) aren’t covered yet.',
+  },
+  {
+    id: 'taco-bell',
+    name: 'Taco Bell India',
+    emoji: '🌮',
+    source: TB_SOURCE,
+    coverage: 'Every item on the official sheet (105): tacos, burritos and crunchwraps, quesadillas, rice bowls and salads, sides, desserts, drinks and extras. Rows marked (e) are listed separately in Taco Bell’s sheet; pick the one that matches. “BLQ” values (below the lab’s limit) are left blank.',
   },
 ];
 
@@ -54,7 +70,13 @@ const slug = (s: string) =>
 const withIds = (chain: ChainId, items: RawMenuItem[]): MenuItem[] =>
   items.map((i) => ({ ...i, id: `${chain}:${slug(i.name)}`, chain, diet: i.diet ?? inferDiet(i.name) }));
 
-export const MENU: MenuItem[] = [...withIds('mcdonalds', MCDONALDS), ...withIds('dominos', DOMINOS), ...withIds('california-burrito', [...CB_SIDES, ...CB_ITEMS])];
+export const MENU: MenuItem[] = [
+  ...withIds('mcdonalds', MCDONALDS),
+  ...withIds('mcdonalds-ws', MCDONALDS_WS),
+  ...withIds('dominos', DOMINOS),
+  ...withIds('california-burrito', [...CB_SIDES, ...CB_ITEMS]),
+  ...withIds('taco-bell', TACO_BELL),
+];
 
 export const chainOf = (id: ChainId): Chain => CHAINS.find((c) => c.id === id) as Chain;
 
@@ -81,7 +103,8 @@ export function searchMenu(query: string, items: MenuItem[] = MENU): MenuItem[] 
   const words = norm(query).split(/\s+/).filter(Boolean);
   if (!words.length) return [];
   return items.filter((i) => {
-    const hay = norm(`${i.name} ${chainOf(i.chain).name} ${i.category}`);
+    // The name also without spaces, so "crunchwrap" finds "Crunch Wrap".
+    const hay = norm(`${i.name} ${chainOf(i.chain).name} ${i.category} ${i.name.replace(/[\s-]+/g, '')}`);
     return words.every((w) => hay.includes(w));
   });
 }
