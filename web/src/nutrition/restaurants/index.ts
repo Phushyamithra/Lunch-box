@@ -4,10 +4,12 @@
  * it. Logged entries keep a snapshot, so menu updates never change past days.
  */
 import type { DietType, Nutrients } from '../foodLog';
+import { BK_SOURCE, BURGER_KING } from './burgerKing';
 import { CB_ITEMS, CB_SIDES, CB_SOURCE } from './californiaBurrito';
 import { DOMINOS, DOMINOS_SOURCE } from './dominos';
 import { MCDONALDS, MCD_SOURCE } from './mcdonalds';
 import { MCDONALDS_WS, MCD_WS_SOURCE } from './mcdonaldsWS';
+import { PH_SOURCE, PIZZA_HUT } from './pizzaHut';
 import { TACO_BELL, TB_SOURCE } from './tacoBell';
 import type { Chain, ChainId, MenuItem, RawMenuItem, RawOption } from './types';
 
@@ -34,6 +36,20 @@ export const CHAINS: Chain[] = [
     coverage: 'Pizzas by size and crust, sides, pastas and desserts from the official sheet. Each pizza serving is a set number of slices; log by slice if you ate less.',
   },
   {
+    id: 'pizza-hut',
+    name: 'Pizza Hut India',
+    emoji: '🍕',
+    source: PH_SOURCE,
+    coverage: 'The official booklet (Sep 2026): pan pizzas (Personal, Medium, Large), Thin ’n Crispy, Ultimate Cheese, Spicy Range (veg and non-veg), Half n Half, Golden Hand Stretched, Flatzz, melts, garlic breads, wings, pastas, sides, desserts, drinks and dips. Each pizza is the whole pizza with its slice count; log by slice if you shared. Crust upgrades are add-ons on top of the pizza. Left out: 9 rows whose printed calories don’t match their own macros (e.g. Spicy Baked Chicken Wings, Choco Volcano).',
+  },
+  {
+    id: 'burger-king',
+    name: 'Burger King India',
+    emoji: '👑',
+    source: BK_SOURCE,
+    coverage: 'The official sheet (2 Nov 2026): burgers and Whoppers, tacos and wraps, fries and sides by size, nuggets and wings by pieces, dips, desserts, coffee, shakes and drinks. Left out: rows whose printed calories don’t match their own macros (Veg Whopper Double Patty, Paneer Royale Wrap, Saucy Fries, Fiery Hell Dip, Boneless Chicken Wings, Choco Lava Cake, Thums Up Medium) and a Fantastic Fizz 550 ml row printed with the 450 ml values.',
+  },
+  {
     id: 'california-burrito',
     name: 'California Burrito',
     emoji: '🌯',
@@ -51,7 +67,6 @@ export const CHAINS: Chain[] = [
 
 /** Chains asked for that don't publish nutrition we could verify (shown, so nothing is guessed). */
 export const NOT_AVAILABLE = [
-  { name: 'Pizza Hut India', why: 'The nutrition booklet linked from pizzahut.co.in returns “not found” (checked 2026-10-19).' },
   { name: 'Subway India', why: 'No official Indian nutrition chart found; third-party figures aren’t used.' },
 ];
 
@@ -76,6 +91,8 @@ export const MENU: MenuItem[] = [
   ...withIds('dominos', DOMINOS),
   ...withIds('california-burrito', [...CB_SIDES, ...CB_ITEMS]),
   ...withIds('taco-bell', TACO_BELL),
+  ...withIds('burger-king', BURGER_KING),
+  ...withIds('pizza-hut', PIZZA_HUT),
 ];
 
 export const chainOf = (id: ChainId): Chain => CHAINS.find((c) => c.id === id) as Chain;

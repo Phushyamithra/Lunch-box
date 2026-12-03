@@ -104,3 +104,48 @@ describe('California Burrito builder', () => {
     expect(CB_SIDES.length).toBe(12);
   });
 });
+
+describe('Burger King and Pizza Hut', () => {
+  const of = (chain: string) => MENU.filter((i) => i.chain === chain);
+  const item = (chain: string, name: string) => MENU.find((i) => i.chain === chain && i.name === name)!;
+
+  it('carries every row whose printed values add up', () => {
+    expect(of('burger-king').length).toBe(84);
+    expect(of('burger-king').reduce((a, i) => a + i.options.length, 0)).toBe(112);
+    expect(of('pizza-hut').length).toBe(155);
+    expect(of('pizza-hut').reduce((a, i) => a + i.options.length, 0)).toBe(304);
+    const both = [...of('burger-king'), ...of('pizza-hut')];
+    const off = both.flatMap((i) =>
+      i.options.filter((o) => o.kcal > 30 && Math.abs(4 * o.protein + 4 * o.carbs + 9 * o.fat - o.kcal) > o.kcal * 0.15).map((o) => `${i.name} ${o.label}`),
+    );
+    expect(off).toEqual([]);
+    const heavy = both.filter((i) => !i.ml).flatMap((i) => i.options.filter((o) => o.grams && o.protein + o.carbs + o.fat > o.grams * 1.02).map((o) => `${i.name} ${o.label}`));
+    expect(heavy).toEqual([]);
+  });
+
+  it('groups Burger King sizes and pieces, as printed', () => {
+    const fries = item('burger-king', 'Fries');
+    expect(fries.options.map((o) => o.label)).toEqual(['Regular', 'Medium', 'King']);
+    expect(fries.options[2]).toMatchObject({ grams: 156, kcal: 455, protein: 8, carbs: 59.3, fat: 19.7 });
+    expect(item('burger-king', 'Chicken Nuggets').options.map((o) => o.label)).toEqual(['4 pc', '6 pc', '9 pc', '18 pc']);
+    expect(item('burger-king', 'BK Egg Burger').diet).toBe('egg');
+    expect(item('burger-king', 'Crunchy Veg Whopper').diet).toBe('veg');
+    expect(MENU.some((i) => i.chain === 'burger-king' && i.name === 'Veg. Whopper Double Patty')).toBe(false); // its printed calories don't add up
+  });
+
+  it('logs Pizza Hut pizzas by size, crust and slice', () => {
+    const marg = item('pizza-hut', 'Margherita');
+    expect(marg.options.map((o) => o.label)).toEqual(['Personal · Pan', 'Medium · Pan', 'Large · Pan', 'Personal · Ultimate Cheese', 'Medium · Ultimate Cheese', "Thin 'n Crispy"]);
+    expect(marg.options[0]).toMatchObject({ grams: 248, slices: 4, kcal: 725.1, protein: 31.9, carbs: 101.6, fat: 21.2 });
+    expect(optionNutrients(marg.options[0], 1, 'slice').kcal).toBe(181);
+    expect(item('pizza-hut', 'Korean Red Chilli (Veg)').diet).toBe('veg');
+    expect(item('pizza-hut', 'Korean Red Chilli (Non-veg)').options[0]).toMatchObject({ label: 'Personal', kcal: 850.31, protein: 45.31 });
+    expect(item('pizza-hut', 'Spicy Tikka').diet).toBe('nonveg');
+    expect(item('pizza-hut', 'Indi Cheesy Pocket').options[0]).toMatchObject({ label: '2 pc', kcal: 815.7 });
+  });
+
+  it('finds them by chain name', () => {
+    expect(searchMenu('pizza hut margherita').map((i) => i.id)).toEqual(['pizza-hut:margherita', 'pizza-hut:schezwan-margherita', 'pizza-hut:cheese-supreme-margherita']);
+    expect(searchMenu('burger king whopper').length).toBeGreaterThan(8);
+  });
+});
