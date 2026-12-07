@@ -7,9 +7,15 @@ import type { ThemeMode } from '../../../src/models';
  */
 export interface AppSettings {
   themeMode: ThemeMode;
+  /** Sections you don't use, left out of the menu and Home (their data stays). */
+  hiddenModules: HideableModule[];
 }
 
-export const DEFAULT_APP_SETTINGS: AppSettings = { themeMode: 'dark' };
+/** Sections that can be hidden: Meal prep only for now. */
+export const HIDEABLE_MODULES = ['/food'] as const;
+export type HideableModule = (typeof HIDEABLE_MODULES)[number];
+
+export const DEFAULT_APP_SETTINGS: AppSettings = { themeMode: 'dark', hiddenModules: [] };
 
 const THEME_MODES: readonly ThemeMode[] = ['light', 'dark', 'system'];
 
@@ -19,7 +25,10 @@ export function parseAppSettings(raw: unknown): AppSettings {
   const themeMode = THEME_MODES.includes(value.themeMode as ThemeMode)
     ? (value.themeMode as ThemeMode)
     : DEFAULT_APP_SETTINGS.themeMode;
-  return { themeMode };
+  const hiddenModules = Array.isArray(value.hiddenModules)
+    ? HIDEABLE_MODULES.filter((m) => (value.hiddenModules as unknown[]).includes(m))
+    : [];
+  return { themeMode, hiddenModules };
 }
 
 /** A settings snapshot with the time it was last changed. */

@@ -29,7 +29,7 @@ import { Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useSettings, type SyncState } from '../settings/SettingsContext';
 import { ErrorBoundary } from './ErrorBoundary';
 import { GlassIcon, type IconTint } from './GlassIcon';
-import { NAV_ITEMS, activeNavPath } from './navItems';
+import { NAV_ITEMS, activeNavPath, visibleNavItems } from './navItems';
 import { OfflineBanner } from './OfflineBanner';
 
 const RAIL_WIDTH = 232;
@@ -85,6 +85,7 @@ function ShellFrame() {
   const section = '/' + (location.pathname.split('/')[1] ?? '');
   const navigate = useNavigate();
   const active = activeNavPath(location.pathname);
+  const navItems = visibleNavItems(useSettings().settings.hiddenModules);
   const title =
     NAV_ITEMS.find((item) => item.path === active)?.label ??
     (location.pathname.startsWith('/settings') ? 'Settings' : location.pathname.startsWith('/templates') ? 'Bulk add' : 'Tracker');
@@ -115,7 +116,7 @@ function ShellFrame() {
             </Typography>
           </Box>
           <List>
-            {NAV_ITEMS.map((item) => (
+            {navItems.map((item) => (
               <ListItemButton
                 key={item.path}
                 selected={item.path === active}
@@ -205,7 +206,7 @@ function ShellFrame() {
             onChange={(_, path: string) => navigate(path)}
             sx={{ height: 72, bgcolor: 'transparent' }}
           >
-            {NAV_ITEMS.map((item) => (
+            {navItems.map((item) => (
               <BottomNavigationAction
                 key={item.path}
                 value={item.path}

@@ -49,6 +49,7 @@ import {
   type Food,
   type MealSlot,
 } from './foodLog';
+import { useSettings } from '../settings/SettingsContext';
 import { useNutrition } from './NutritionContext';
 import { CATEGORY_ORDER } from './reference/catalog';
 import { dietAllowed, searchFoods, type DietFilter } from './search';
@@ -60,6 +61,7 @@ type Mode = 'search' | 'scan' | 'out' | 'quick' | 'mealprep';
 export function AddFoodSheet({ open, day, meal: initialMeal, onClose }: { open: boolean; day: string; meal: MealSlot; onClose: () => void }) {
   const phone = useMediaQuery(useTheme().breakpoints.down('sm'));
   const [mode, setMode] = useState<Mode>('search');
+  const hidePrep = useSettings().settings.hiddenModules.includes('/food');
   const [meal, setMeal] = useState<MealSlot>(initialMeal);
   const [picked, setPicked] = useState<{ food: Food; quantity?: number; unit?: string } | null>(null);
   const [creating, setCreating] = useState<string | null>(null);
@@ -113,7 +115,7 @@ export function AddFoodSheet({ open, day, meal: initialMeal, onClose }: { open: 
                 <Tab value="scan" label="📷 Scan" sx={{ minWidth: 0, px: 0.5 }} />
                 <Tab value="out" label="🍽️ Out" sx={{ minWidth: 0, px: 0.5 }} />
                 <Tab value="quick" label="⚡ Quick" sx={{ minWidth: 0, px: 0.5 }} />
-                <Tab value="mealprep" label="🚚 Prep" sx={{ minWidth: 0, px: 0.5 }} />
+                {!hidePrep && <Tab value="mealprep" label="🚚 Prep" sx={{ minWidth: 0, px: 0.5 }} />}
               </Tabs>
               {mode === 'search' && (
                 <SearchStep

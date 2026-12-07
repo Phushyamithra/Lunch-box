@@ -3,8 +3,9 @@ import dayjs from 'dayjs';
 import { useState, type Dispatch, type SetStateAction } from 'react';
 import { useSnackbar } from '../layout/Snackbar';
 import { useFinance } from './FinanceContext';
+import type { RunningLine } from './balance';
 import { voucherState } from './extras';
-import { formatINR, newTransaction, VOUCHER_METHOD, validateTransaction, type Transaction, type TransactionInput } from './model';
+import { formatINR, newTransaction, VOUCHER_METHOD, validateTransaction, type Paise, type Transaction, type TransactionInput } from './model';
 import { AmountField } from './ui';
 
 const KEY = 'YYYY-MM-DD';
@@ -142,7 +143,40 @@ export function EditTransactionDialog({ tx, onClose }: { tx: Transaction; onClos
 }
 
 /** One line per transaction; tap to edit. */
-export function TransactionRow({ tx, onOpen, selected }: { tx: Transaction; onOpen: () => void; selected?: boolean }) {
+/** Under an amount: the account's balance before and after it ("Bank ₹12,000 → ₹11,500"). */
+export function RunningNote({ lines }: { lines?: RunningLine[] }) {
+  if (!lines?.length) return null;
+  return (
+    <>
+      {lines.map((l) => (
+        <Typography key={l.account} variant="caption" color="text.secondary" component="div" sx={{ fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap', textAlign: 'right' }}>
+          {l.kind === 'card' ? `${l.account} owed` : l.account} {formatINR(l.before)} → <Box component="span" sx={{ fontWeight: 600, color: 'text.primary' }}>{formatINR(l.after)}</Box>
+        </Typography>
+      ))}
+    </>
+  );
+}
+
+/** The totals at the bottom of a list: what the bank holds and what each card owes now. */
+export function BalancesNow({ balance, cards }: { balance: Paise; cards: { method: string; name: string; owed: Paise }[] }) {
+  const rows: [string, Paise][] = [['Bank balance now', balance], ...cards.map((c): [string, Paise] => [`${c.name} owed now`, c.owed])];
+  return (
+    <Box sx={{ mt: 1.5, pt: 1, borderTop: 2, borderColor: 'divider' }}>
+      {rows.map(([label, v], i) => (
+        <Stack key={label} direction="row" justifyContent="space-between" sx={{ py: 0.25 }}>
+          <Typography variant="body2" sx={{ fontWeight: i === 0 ? 700 : 500 }}>
+            {label}
+          </Typography>
+          <Typography variant="body2" sx={{ fontWeight: i === 0 ? 700 : 500, fontVariantNumeric: 'tabular-nums' }} color={i === 0 && v < 0 ? 'error.main' : undefined}>
+            {formatINR(v)}
+          </Typography>
+        </Stack>
+      ))}
+    </Box>
+  );
+}
+
+export function TransactionRow({ tx, onOpen, selected, running }: { tx: Transaction; onOpen: () => void; selected?: boolean; running?: RunningLine[] }) {
   return (
     <Box
       component="button"
@@ -159,7 +193,10 @@ export function TransactionRow({ tx, onOpen, selected }: { tx: Transaction; onOp
           {tx.note ? ` · ${tx.note}` : ''}
         </Typography>
       </Box>
-      <Typography sx={{ fontWeight: 700, fontVariantNumeric: 'tabular-nums' }}>{formatINR(tx.amount)}</Typography>
+      <Box sx={{ flexShrink: 0, textAlign: 'right' }}>
+        <Typography sx={{ fontWeight: 700, fontVariantNumeric: 'tabular-nums' }}>{formatINR(tx.amount)}</Typography>
+        <RunningNote lines={running} />
+      </Box>
     </Box>
   );
 }

@@ -4,8 +4,10 @@ import SettingsBrightnessRoundedIcon from '@mui/icons-material/SettingsBrightnes
 import {
   Alert,
   Button,
+  FormControlLabel,
   Paper,
   Stack,
+  Switch,
   ToggleButton,
   ToggleButtonGroup,
   Typography,
@@ -56,6 +58,27 @@ export default function Settings() {
         </ToggleButtonGroup>
         <Typography variant="body2" color="text.secondary">
           The theme is saved to your account and follows you to every device.
+        </Typography>
+      </Section>
+
+      <Section title="Sections">
+        <FormControlLabel
+          control={
+            <Switch
+              checked={!settings.hiddenModules.includes('/food')}
+              onChange={(e) =>
+                updateSettings({
+                  hiddenModules: e.target.checked
+                    ? settings.hiddenModules.filter((m) => m !== '/food')
+                    : [...settings.hiddenModules, '/food'],
+                })
+              }
+            />
+          }
+          label="Show Meal prep"
+        />
+        <Typography variant="body2" color="text.secondary">
+          Off hides Meal prep from the menu, Home and the Prep tab when adding food. Nothing is deleted; turn it back on any time. Saved to your account, so it applies on every device.
         </Typography>
       </Section>
 

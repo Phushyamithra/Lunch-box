@@ -1,15 +1,20 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_APP_SETTINGS, parseAppSettings, reconcileSettings } from './appSettings';
 
-const light = { themeMode: 'light' as const };
-const dark = { themeMode: 'dark' as const };
+const light = { themeMode: 'light' as const, hiddenModules: [] };
+const dark = { themeMode: 'dark' as const, hiddenModules: [] };
 
 describe('parseAppSettings', () => {
   it('defaults to dark and drops invalid values', () => {
     expect(DEFAULT_APP_SETTINGS.themeMode).toBe('dark');
-    expect(parseAppSettings(null)).toEqual({ themeMode: 'dark' });
-    expect(parseAppSettings({ themeMode: 'neon', extra: 1 })).toEqual({ themeMode: 'dark' });
-    expect(parseAppSettings({ themeMode: 'system' })).toEqual({ themeMode: 'system' });
+    expect(parseAppSettings(null)).toEqual({ themeMode: 'dark', hiddenModules: [] });
+    expect(parseAppSettings({ themeMode: 'neon', extra: 1 })).toEqual({ themeMode: 'dark', hiddenModules: [] });
+    expect(parseAppSettings({ themeMode: 'system' })).toEqual({ themeMode: 'system', hiddenModules: [] });
+  });
+
+  it('keeps only sections that can be hidden', () => {
+    expect(parseAppSettings({ hiddenModules: ['/food', '/finance', 3] }).hiddenModules).toEqual(['/food']);
+    expect(parseAppSettings({ hiddenModules: 'yes' }).hiddenModules).toEqual([]);
   });
 });
 

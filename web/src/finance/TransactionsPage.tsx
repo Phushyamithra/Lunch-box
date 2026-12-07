@@ -9,7 +9,9 @@ import { useSnackbar } from '../layout/Snackbar';
 import { useFinance } from './FinanceContext';
 import { budgetMonth, cycleRange, formatINR, monthTransactions, planFor, type Transaction } from './model';
 import { budgetTimeline, byMethod } from './reports';
-import { EditTransactionDialog, TransactionRow } from './TransactionForm';
+import { balanceEntries, runningBalances, simpleBalance } from './balance';
+import { MoneyInRow } from './MoneyInRow';
+import { BalancesNow, EditTransactionDialog, TransactionRow } from './TransactionForm';
 
 const KIND_HINT = { bank: 'from your bank', card: 'card: billed later', voucher: 'voucher: not cash', other: '' } as const;
 
@@ -42,13 +44,18 @@ export default function TransactionsPage() {
   const all = useMemo(() => (doc ? monthTransactions(doc, month) : []), [doc, month]);
   const methods = useMemo(() => (doc ? byMethod(doc, month) : null), [doc, month]);
   const budget = useMemo(() => (doc && category ? budgetTimeline(doc, category, month) : null), [doc, category, month]);
-  if (!doc || !methods) return null;
+  const todayKey = dayjs().format('YYYY-MM-DD');
+  const running = useMemo(() => (doc ? runningBalances(doc, todayKey) : new Map()), [doc, todayKey]);
+  const now = useMemo(() => (doc ? simpleBalance(doc, todayKey) : null), [doc, todayKey]);
+  if (!doc || !methods || !now) return null;
   const txs = all.filter((t) => (!category || t.category === category) && (!method || t.method === method));
-  const days = [...new Set(txs.map((t) => t.date))];
+  const range = cycleRange(doc, month);
+  // Money in and card bills paid from the bank, so the list reads like a passbook (hidden while filtering).
+  const bankMoves = category || method ? [] : balanceEntries(doc, todayKey).filter((e) => e.source !== 'transaction' && e.date >= range.start && e.date <= range.end);
+  const days = [...new Set([...txs.map((t) => t.date), ...bankMoves.map((e) => e.date)])].sort((a, b) => b.localeCompare(a));
   const cats = [...new Set(all.map((t) => t.category))];
   const total = txs.reduce((a, t) => a + t.amount, 0);
   const isCurrent = month === budgetMonth(doc, dayjs().format('YYYY-MM-DD'));
-  const range = cycleRange(doc, month);
   const isBudget = !!budget && budget.limit !== null;
   const budgetCategories = planFor(doc.settings, month).budgets.map((b) => b.category);
 
@@ -219,19 +226,35 @@ export default function TransactionsPage() {
       )}
       {days.map((day) => {
         const list = txs.filter((t) => t.date === day);
+        const moves = bankMoves.filter((e) => e.date === day);
         return (
-          <Card key={day} title={dayjs(day).format('ddd D MMM')} aside={<Typography variant="body2" color="text.secondary">{formatINR(list.reduce((a, t) => a + t.amount, 0))}</Typography>}>
-            {list.map((t) => (
-              <TransactionRow
-                key={t.id}
-                tx={t}
-                selected={selecting ? selected.includes(t.id) : undefined}
-                onOpen={() => (selecting ? setSelected(selected.includes(t.id) ? selected.filter((x) => x !== t.id) : [...selected, t.id]) : setEditing(t))}
-              />
-            ))}
+          <Card key={day} title={dayjs(day).format('ddd D MMM')} aside={list.length > 0 && <Typography variant="body2" color="text.secondary">{formatINR(list.reduce((a, t) => a + t.amount, 0))} spent</Typography>}>
+            {[...moves.map((e) => ({ stamp: e.stamp, move: e, tx: null })), ...list.map((t) => ({ stamp: t.createdAt, move: null, tx: t }))]
+              .sort((a, b) => b.stamp.localeCompare(a.stamp))
+              .map(({ move, tx: t }) =>
+                move ? (
+                  <MoneyInRow key={move.id} entry={move} running={running.get(move.id)} />
+                ) : (
+                  <TransactionRow
+                    key={t!.id}
+                    tx={t!}
+                    selected={selecting ? selected.includes(t!.id) : undefined}
+                    running={running.get(t!.id)}
+                    onOpen={() => (selecting ? setSelected(selected.includes(t!.id) ? selected.filter((x) => x !== t!.id) : [...selected, t!.id]) : setEditing(t))}
+                  />
+                ),
+              )}
           </Card>
         );
       })}
+      {days.length > 0 && (
+        <Card title="🧮 Totals">
+          <BalancesNow balance={now.balance} cards={now.cards} />
+          <Typography variant="caption" color="text.secondary" component="div" sx={{ mt: 1 }}>
+            Under each entry: the bank balance (UPI, debit, money in) or what the card owes, before → after it. Card spends leave the bank only when you pay the bill.
+          </Typography>
+        </Card>
+      )}
       {editing && <EditTransactionDialog tx={editing} onClose={() => setEditing(null)} />}
     </Stack>
   );

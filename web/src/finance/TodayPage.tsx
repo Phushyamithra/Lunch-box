@@ -8,13 +8,14 @@ import { Card, Metric } from '../fitness/ui';
 import { useSnackbar } from '../layout/Snackbar';
 import { cardStatus, combinedCap, monthOf, monthSummary, salaryDate, salaryReceipt } from './engine';
 import { useFinance } from './FinanceContext';
-import { balanceEntries, MONEY_IN_KINDS, simpleBalance, type BalanceEntry, type CardOwed, type MoneyInKind } from './balance';
+import { balanceEntries, MONEY_IN_KINDS, runningBalances, simpleBalance, type BalanceEntry, type CardOwed, type MoneyInKind } from './balance';
+import { MoneyInRow } from './MoneyInRow';
 import { budgetMonth, formatINR, planFor, type MoneyEvent, type Paise, type SalaryReceipt, type Transaction } from './model';
 import { FitFigure } from '../layout/Fit';
 import { SectionTiles } from '../layout/SectionNav';
 import { tornMask } from '../moods';
 import { WeeklyCapBar } from './PlannerCards';
-import { EditTransactionDialog, QuickAdd, TransactionRow } from './TransactionForm';
+import { BalancesNow, EditTransactionDialog, QuickAdd, TransactionRow } from './TransactionForm';
 import { AmountField, FINANCE_SECTIONS } from './ui';
 
 const KEY = 'YYYY-MM-DD';
@@ -135,54 +136,6 @@ function PayBillDialog({ cards, onClose }: { cards: CardOwed[]; onClose: () => v
   );
 }
 
-/** A money-in entry: shown, and removable. */
-function MoneyInRow({ entry }: { entry: BalanceEntry }) {
-  const { update } = useFinance();
-  const toast = useSnackbar();
-  const [confirm, setConfirm] = useState(false);
-  const remove = async () => {
-    const stamp = new Date().toISOString();
-    const gone = <T extends { id: string }>(rows: T[] | undefined) => (rows ?? []).map((r) => (r.id === entry.id ? { ...r, deletedAt: stamp, updatedAt: stamp } : r));
-    await update((d) => (entry.source === 'salary' ? { ...d, salaries: gone(d.salaries) } : { ...d, events: gone(d.events) }));
-    toast('Removed');
-    setConfirm(false);
-  };
-  return (
-    <>
-      <Box
-        component="button"
-        onClick={() => setConfirm(true)}
-        sx={{ display: 'flex', alignItems: 'center', gap: 1.5, width: '100%', py: 1, px: 0.5, border: 0, borderBottom: 1, borderColor: 'divider', bgcolor: 'transparent', color: 'inherit', font: 'inherit', textAlign: 'left', cursor: 'pointer' }}
-      >
-        <Box sx={{ flexGrow: 1, minWidth: 0 }}>
-          <Typography sx={{ fontWeight: 600 }}>{entry.label}</Typography>
-          <Typography variant="body2" color="text.secondary" noWrap>
-            {dayjs(entry.date).format('ddd D MMM')} · {entry.cardBill ? 'card bill from the bank' : entry.amount > 0 ? 'money in' : 'money out'}
-            {entry.note ? ` · ${entry.note}` : ''}
-          </Typography>
-        </Box>
-        <Typography sx={{ fontWeight: 700, fontVariantNumeric: 'tabular-nums' }} color={entry.amount > 0 ? 'success.main' : undefined}>
-          {formatINR(entry.amount, { sign: entry.amount > 0 })}
-        </Typography>
-      </Box>
-      <Dialog open={confirm} onClose={() => setConfirm(false)}>
-        <DialogTitle>Remove this entry?</DialogTitle>
-        <DialogContent>
-          <Typography>
-            {entry.label}, {formatINR(entry.amount)} on {dayjs(entry.date).format('D MMM')}.
-          </Typography>
-        </DialogContent>
-        <DialogActions>
-          <Button onClick={() => setConfirm(false)}>Cancel</Button>
-          <Button color="error" onClick={() => void remove()}>
-            Remove
-          </Button>
-        </DialogActions>
-      </Dialog>
-    </>
-  );
-}
-
 /** Finance home: the money in your account, what the cards have used, then everything else. */
 export default function FinanceToday() {
   const { doc } = useFinance();
@@ -194,6 +147,7 @@ export default function FinanceToday() {
   const today = dayjs().format(KEY);
   const month = doc ? budgetMonth(doc, today) : today.slice(0, 7);
   const account = useMemo(() => (doc ? simpleBalance(doc, today) : null), [doc, today]);
+  const running = useMemo(() => (doc ? runningBalances(doc, today) : new Map()), [doc, today]);
   // Bank entries plus card spends (listed, though they only leave the bank when the bill is paid).
   const recent = useMemo(() => {
     if (!doc) return [];
@@ -296,13 +250,14 @@ export default function FinanceToday() {
         {recent.length ? (
           recent.map((e) => {
             const t = e.source === 'transaction' ? doc.transactions.find((x) => x.id === e.id) : undefined;
-            return t ? <TransactionRow key={e.id} tx={t} onOpen={() => setEditing(t)} /> : <MoneyInRow key={e.id} entry={e} />;
+            return t ? <TransactionRow key={e.id} tx={t} onOpen={() => setEditing(t)} running={running.get(e.id)} /> : <MoneyInRow key={e.id} entry={e} running={running.get(e.id)} />;
           })
         ) : (
           <Typography variant="body2" color="text.secondary">
             Nothing yet. Add money in (salary, refunds) and your expenses: the balance is in minus out.
           </Typography>
         )}
+        {recent.length > 0 && <BalancesNow balance={account.balance} cards={account.cards} />}
       </Card>
 
       {editing && <EditTransactionDialog tx={editing} onClose={() => setEditing(null)} />}

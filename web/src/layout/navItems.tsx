@@ -26,6 +26,9 @@ export const NAV_ITEMS: NavItem[] = [
   { path: '/food', label: 'Meal prep', icon: <LocalShippingRoundedIcon />, tint: { from: '#5A8893', to: '#4A7A86', ink: '#FFF3B0' } },
 ];
 
+/** The nav items minus the sections you've hidden in Settings. */
+export const visibleNavItems = (hidden: readonly string[]): NavItem[] => NAV_ITEMS.filter((item) => !hidden.includes(item.path));
+
 /**
  * The nav item that owns a URL path (nested routes map to their module);
  * null for pages outside the primary nav, such as Settings.

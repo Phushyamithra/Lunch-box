@@ -48,6 +48,45 @@ export function balanceEntries(doc: FinanceDoc, today: string): BalanceEntry[] {
   return out.sort((a, b) => a.date.localeCompare(b.date) || a.stamp.localeCompare(b.stamp));
 }
 
+/** One account's balance just before and just after an entry. */
+export interface RunningLine {
+  /** "Bank", or the card's short name (its method, e.g. "HDFC"). */
+  account: string;
+  kind: 'bank' | 'card';
+  before: Paise;
+  after: Paise;
+}
+
+/**
+ * The running balance after every entry, like a passbook: the bank balance
+ * before and after each money in and bank payment, and for each card what's
+ * owed before and after each spend and bill payment. A card bill paid from
+ * the bank moves both. Amazon Pay (voucher money) and future-dated entries
+ * have none.
+ */
+export function runningBalances(doc: FinanceDoc, today: string): Map<string, RunningLine[]> {
+  const out = new Map<string, RunningLine[]>();
+  const push = (id: string, line: RunningLine) => out.set(id, [...(out.get(id) ?? []), line]);
+  const entries = balanceEntries(doc, today);
+  let bank = 0;
+  for (const e of entries) {
+    push(e.id, { account: 'Bank', kind: 'bank', before: bank, after: bank + e.amount });
+    bank += e.amount;
+  }
+  for (const c of doc.settings.cards) {
+    const moves = [
+      ...doc.transactions.filter((t) => !t.deletedAt && t.method === c.method && t.date <= today).map((t) => ({ id: t.id, date: t.date, stamp: t.createdAt, amount: t.amount })),
+      ...entries.filter((e) => e.cardBill === c.method).map((e) => ({ id: e.id, date: e.date, stamp: e.stamp, amount: e.amount })),
+    ].sort((a, b) => a.date.localeCompare(b.date) || a.stamp.localeCompare(b.stamp));
+    let owed = 0;
+    for (const m of moves) {
+      push(m.id, { account: c.method, kind: 'card', before: owed, after: owed + m.amount });
+      owed += m.amount;
+    }
+  }
+  return out;
+}
+
 export interface CardOwed {
   method: string;
   name: string;

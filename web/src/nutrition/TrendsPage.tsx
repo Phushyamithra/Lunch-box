@@ -28,6 +28,7 @@ import { useSnackbar } from '../layout/Snackbar';
 import { pickTargets } from './engine';
 import { useNutrition } from './NutritionContext';
 import { activeTarget } from './nutritionApi';
+import { FoodCalendarCard } from './FoodCalendarCard';
 import { calibrateMaintenance, periodStats, retargetFromMaintenance, summariseDays, topFoods, type DaySummary } from './trends';
 
 const KEY = 'YYYY-MM-DD';
@@ -60,6 +61,9 @@ export default function TrendsPage() {
       isEvent: (d) => fit.diet.some((x) => x.day === d && x.tag === 'event'),
     });
   const days = useMemo(() => summarise(from), [nd, fit, from]);
+  // Every logged day, for the calendar (it pages back month by month).
+  const firstLogged = useMemo(() => nd.entries.reduce((m, e) => (!e.deleted_at && e.day < m ? e.day : m), today), [nd, today]);
+  const calendarDays = useMemo(() => summarise(firstLogged), [nd, fit, firstLogged]);
   const stats = periodStats(days);
   const foods = topFoods(nd.entries, from, today);
 
@@ -105,6 +109,7 @@ export default function TrendsPage() {
 
   return (
     <Stack spacing={3} sx={{ maxWidth: 900 }}>
+      <FoodCalendarCard days={calendarDays} today={today} />
       <ToggleButtonGroup exclusive size="small" value={period} onChange={(_, v) => v && setPeriod(v)} aria-label="Period">
         {PERIODS.map((p) => (
           <ToggleButton key={p.days} value={p.days}>

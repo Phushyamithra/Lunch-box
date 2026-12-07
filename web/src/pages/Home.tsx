@@ -28,6 +28,7 @@ import { MODES } from '../nutrition/engine';
 import { dayTotals } from '../nutrition/foodLog';
 import { useNutrition } from '../nutrition/NutritionContext';
 import { activeTarget } from '../nutrition/nutritionApi';
+import { useSettings } from '../settings/SettingsContext';
 import { MODULES } from './ModulePlaceholder';
 
 interface MiniBar {
@@ -152,6 +153,7 @@ const greeting = () => {
 export default function Home() {
   const goTo = useGoTo();
   const food = useFood();
+  const hidden = useSettings().settings.hiddenModules;
   const fitness = useFitness();
   const nutrition = useNutrition();
   const goals = useGoals();
@@ -250,7 +252,7 @@ export default function Home() {
   }
 
   const mealsToday = food.data.logs.filter((l) => l.log_date === today && l.kind === 'consumed' && !l.deleted_at).length;
-  tiles.push(
+  if (!hidden.includes('/food')) tiles.push(
     !food.loading && food.data.meals.length > 0
       ? { path: '/food', title: MODULES.food.title, chip: 'Today', text: `${mealsToday} deliver${mealsToday === 1 ? 'y' : 'ies'} logged today` }
       : { path: '/food', title: MODULES.food.title, chip: food.loading ? 'Loading' : 'Import needed' },

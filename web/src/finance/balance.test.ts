@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { balanceEntries, clearedDoc, simpleBalance } from './balance';
+import { balanceEntries, clearedDoc, runningBalances, simpleBalance } from './balance';
 import { emptyDoc, rupees, type MoneyEvent, type Transaction } from './model';
 import { monthSummary } from './engine';
 import { replaceDoc } from './vault';
@@ -50,5 +50,28 @@ describe('simple balance', () => {
     expect(out.settings.openingBalance).toBe(0);
     expect(out.settings.salary).toBe(d.settings.salary);
     expect(simpleBalance(out, '2026-11-07').balance).toBe(0);
+  });
+});
+
+describe('running balance (passbook)', () => {
+  it('shows the bank before and after each entry, and what each card owes', () => {
+    const d = emptyDoc('2026-11-01', stamp);
+    d.salaries = [{ id: 's', month: '2026-10', date: '2026-10-30', amount: rupees(60000), note: null, updatedAt: stamp, deletedAt: null }];
+    d.transactions = [tx('2026-11-01', 500), tx('2026-11-02', 300, 'HDFC'), tx('2026-11-03', 200, 'HDFC'), tx('2026-11-03', 100, 'Amazon Pay'), tx('2026-12-01', 50)];
+    d.events = [money('refund', 1000, '2026-11-04'), { ...money('expense', 300, '2026-11-05'), id: 'bill', cardBill: 'HDFC', description: 'HDFC bill' }];
+    const r = runningBalances(d, '2026-11-07');
+    expect(r.get('s')).toEqual([{ account: 'Bank', kind: 'bank', before: 0, after: rupees(60000) }]);
+    expect(r.get('2026-11-01-500-UPI')).toEqual([{ account: 'Bank', kind: 'bank', before: rupees(60000), after: rupees(59500) }]);
+    expect(r.get('refund-2026-11-04')?.[0]).toMatchObject({ before: rupees(59500), after: rupees(60500) });
+    expect(r.get('2026-11-03-200-HDFC')).toEqual([{ account: 'HDFC', kind: 'card', before: rupees(300), after: rupees(500) }]);
+    // A bill moves both: out of the bank, and off the card.
+    expect(r.get('bill')).toEqual([
+      { account: 'Bank', kind: 'bank', before: rupees(60500), after: rupees(60200) },
+      { account: 'HDFC', kind: 'card', before: rupees(500), after: rupees(200) },
+    ]);
+    // The last bank line is the balance on the home page.
+    expect(r.get('bill')?.[0].after).toBe(simpleBalance(d, '2026-11-07').balance);
+    expect(r.has('2026-11-03-100-Amazon Pay')).toBe(false);
+    expect(r.has('2026-12-01-50-UPI')).toBe(false);
   });
 });

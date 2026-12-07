@@ -3,6 +3,7 @@ import dayjs from 'dayjs';
 import { useMemo } from 'react';
 import { CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { useFitness } from './FitnessContext';
+import { GymCalendarCard } from './GymCalendarCard';
 import { isAway, liftSeries } from './rules';
 import { Card, kg, minutes } from './ui';
 
@@ -17,6 +18,9 @@ export default function TrainingPage() {
 
   return (
     <Box sx={{ display: 'grid', gap: 2, gridTemplateColumns: { xs: '1fr', md: '1fr 1fr' }, alignItems: 'start' }}>
+      <Box sx={{ gridColumn: '1 / -1' }}>
+        <GymCalendarCard />
+      </Box>
       <Stack spacing={2}>
         {data.settings.key_lifts.map((group) => {
           const series = liftSeries(group, data.sets, data.sessions);
