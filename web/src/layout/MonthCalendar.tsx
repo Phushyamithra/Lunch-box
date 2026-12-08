@@ -16,7 +16,7 @@ export interface CalendarCell {
   label: string;
 }
 
-const TONE: Record<CalendarTone, (t: Theme) => string> = {
+export const TONE: Record<CalendarTone, (t: Theme) => string> = {
   great: (t) => alpha(t.palette.success.main, 0.38),
   good: (t) => alpha(t.palette.success.main, 0.18),
   ok: (t) => alpha(t.palette.warning.main, 0.32),
@@ -99,7 +99,7 @@ export function MonthCalendar({
                 aspectRatio: '1',
                 minHeight: 36,
                 border: 0,
-                borderRadius: 1.5,
+                borderRadius: '12px',
                 p: 0,
                 cursor: future ? 'default' : 'pointer',
                 font: 'inherit',

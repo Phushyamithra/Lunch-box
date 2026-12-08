@@ -1,5 +1,3 @@
-import ChevronLeftRoundedIcon from '@mui/icons-material/ChevronLeftRounded';
-import ChevronRightRoundedIcon from '@mui/icons-material/ChevronRightRounded';
 import DeleteOutlineRoundedIcon from '@mui/icons-material/DeleteOutlineRounded';
 import {
   Alert,
@@ -24,7 +22,6 @@ import { ErrorBoundary } from '../layout/ErrorBoundary';
 import { useFitness } from './FitnessContext';
 import type { FitnessData } from './fitnessApi';
 import {
-  addDays,
   awayPeriodFor,
   waistSummary,
   weeklyAverages,
@@ -39,6 +36,7 @@ import { GoalsDue } from '../goals/GoalsDue';
 import { DueToday } from './RemindersUi';
 import { SessionLogger } from './SessionLogger';
 import { Card, kg } from './ui';
+import { DayHeader, DaySlide, useDayPager } from '../layout/DayHeader';
 
 const KEY = 'YYYY-MM-DD';
 const TIMES: WeighIn['time_of_day'][] = ['morning', 'afternoon', 'evening', 'night'];
@@ -55,23 +53,15 @@ const parseNum = (s: string): number | null => {
 export default function TodayPage() {
   const { data } = useFitness();
   const today = dayjs().format(KEY);
-  const [day, setDay] = useState(today);
+  const { day, setDay, dir, swipe } = useDayPager(today, today);
   if (!data) return null;
   const away = awayPeriodFor(day, data.away);
 
   return (
-    <Stack spacing={3} sx={{ maxWidth: 720 }}>
-      <Box sx={{ display: 'flex', alignItems: 'center' }}>
-        <IconButton aria-label="Previous day" onClick={() => setDay(addDays(day, -1))} size="large">
-          <ChevronLeftRoundedIcon />
-        </IconButton>
-        <Typography variant="h6" component="p" sx={{ flexGrow: 1, textAlign: 'center' }}>
-          {day === today ? 'Today' : dayjs(day).format('ddd D MMM')}
-        </Typography>
-        <IconButton aria-label="Next day" disabled={day >= today} onClick={() => setDay(addDays(day, 1))} size="large">
-          <ChevronRightRoundedIcon />
-        </IconButton>
-      </Box>
+    <Stack spacing={3} sx={{ maxWidth: 720 }} {...swipe}>
+      <DayHeader day={day} today={today} onChange={setDay} />
+      <DaySlide day={day} dir={dir}>
+      <Stack spacing={3}>
       {away && (
         <Alert severity="info">
           Away{away.label ? `: ${away.label}` : ''} ({dayjs(away.starts_on).format('D MMM')} – {dayjs(away.ends_on).format('D MMM')}).
@@ -96,6 +86,8 @@ export default function TodayPage() {
       <ErrorBoundary key={`c-${day}`} label="Waist">
         <WaistCard day={day} data={data} />
       </ErrorBoundary>
+      </Stack>
+      </DaySlide>
     </Stack>
   );
 }

@@ -1,6 +1,4 @@
 import AddRoundedIcon from '@mui/icons-material/AddRounded';
-import ChevronLeftRoundedIcon from '@mui/icons-material/ChevronLeftRounded';
-import ChevronRightRoundedIcon from '@mui/icons-material/ChevronRightRounded';
 import MoreHorizRoundedIcon from '@mui/icons-material/MoreHorizRounded';
 import MoreVertRoundedIcon from '@mui/icons-material/MoreVertRounded';
 import { Alert, Box, Button, Chip, FormControlLabel, IconButton, LinearProgress, Paper, Stack, Switch, Typography } from '@mui/material';
@@ -8,7 +6,7 @@ import dayjs from 'dayjs';
 import { AnimatePresence, motion } from 'framer-motion';
 import { useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { addDays } from '../fitness/rules';
+import { DayHeader, DaySlide, useDayPager } from '../layout/DayHeader';
 import { Card } from '../fitness/ui';
 import { AddFoodSheet } from './AddFoodSheet';
 import { MealActions } from './MealActions';
@@ -37,7 +35,7 @@ export default function NutritionToday() {
   const navigate = useNavigate();
   const today = dayjs().format(KEY);
   const opened = (useLocation().state as { day?: string } | null)?.day;
-  const [day, setDay] = useState(opened ?? today);
+  const { day, setDay, dir, swipe } = useDayPager(opened ?? today, today);
   const [adding, setAdding] = useState<MealSlot | null>(null);
   const [acting, setActing] = useState<{ entries: Entry[]; meal: MealSlot; single?: boolean } | null>(null);
   const [perMeal, setPerMeal] = useState(() => {
@@ -62,19 +60,10 @@ export default function NutritionToday() {
 
 
   return (
-    <Stack spacing={3} sx={{ maxWidth: 720 }}>
-      <Box sx={{ display: 'flex', alignItems: 'center' }}>
-        <IconButton aria-label="Previous day" onClick={() => setDay(addDays(day, -1))} size="large">
-          <ChevronLeftRoundedIcon />
-        </IconButton>
-        <Typography variant="h6" component="p" sx={{ flexGrow: 1, textAlign: 'center' }}>
-          {day === today ? 'Today' : dayjs(day).format('ddd D MMM')}
-        </Typography>
-        <IconButton aria-label="Next day" disabled={day >= today} onClick={() => setDay(addDays(day, 1))} size="large">
-          <ChevronRightRoundedIcon />
-        </IconButton>
-      </Box>
-
+    <Stack spacing={3} sx={{ maxWidth: 720 }} {...swipe}>
+      <DayHeader day={day} today={today} onChange={setDay} />
+      <DaySlide day={day} dir={dir}>
+      <Stack spacing={3}>
       {!target && (
         <Alert severity="info" action={<Button color="inherit" onClick={() => navigate('/nutrition/targets')}>Set targets</Button>}>
           No targets for this day yet. You can still log food; totals show without a target.
@@ -180,6 +169,8 @@ export default function NutritionToday() {
           </Paper>
         );
       })}
+      </Stack>
+      </DaySlide>
 
       {acting && <MealActions entries={acting.entries} day={day} meal={acting.meal} single={acting.single} onClose={() => setActing(null)} />}
       <AddFoodSheet open={adding !== null} day={day} meal={adding ?? mealNow()} onClose={() => setAdding(null)} />
