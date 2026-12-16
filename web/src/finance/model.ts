@@ -307,6 +307,8 @@ export interface MoneyEvent extends Stamped {
   cardMethod: string | null;
   /** Paying a card bill from the bank: that card's method. It settles card spending already counted, so it's never spending itself. */
   cardBill?: string | null;
+  /** A refund of a logged purchase: that transaction's id. It takes the spend back out of the purchase's category. */
+  refundOf?: string | null;
 }
 
 /** A salary that actually arrived (overrides the planned amount and date for that month). */

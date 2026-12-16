@@ -8,8 +8,9 @@ import { Card, Metric } from '../fitness/ui';
 import { useSnackbar } from '../layout/Snackbar';
 import { cardStatus, combinedCap, monthOf, monthSummary, salaryDate, salaryReceipt } from './engine';
 import { useFinance } from './FinanceContext';
-import { balanceEntries, MONEY_IN_KINDS, runningBalances, simpleBalance, type BalanceEntry, type CardOwed, type MoneyInKind } from './balance';
+import { balanceEntries, cardEventEntries, MONEY_IN_KINDS, runningBalances, simpleBalance, type BalanceEntry, type CardOwed, type MoneyInKind } from './balance';
 import { MoneyInRow } from './MoneyInRow';
+import { RefundDialog } from './RefundDialog';
 import { budgetMonth, formatINR, planFor, type MoneyEvent, type Paise, type SalaryReceipt, type Transaction } from './model';
 import { FitFigure } from '../layout/Fit';
 import { SectionTiles } from '../layout/SectionNav';
@@ -27,7 +28,7 @@ function setupGaps(s: NonNullable<ReturnType<typeof useFinance>['doc']>['setting
   return gaps;
 }
 
-function MoneyInDialog({ plannedSalary, onClose }: { plannedSalary: Paise; onClose: () => void }) {
+function MoneyInDialog({ plannedSalary, onClose, onRefund }: { plannedSalary: Paise; onClose: () => void; onRefund: () => void }) {
   const { update } = useFinance();
   const toast = useSnackbar();
   const [kind, setKind] = useState<MoneyInKind>('salary');
@@ -66,6 +67,8 @@ function MoneyInDialog({ plannedSalary, onClose }: { plannedSalary: Paise; onClo
                 color={kind === k.key ? 'primary' : 'default'}
                 variant={kind === k.key ? 'filled' : 'outlined'}
                 onClick={() => {
+                  // Refunds have their own sheet: it links the purchase and puts the money back where it came from.
+                  if (k.key === 'refund') return onRefund();
                   setKind(k.key);
                   if (k.key === 'salary' && amount === null) setAmount(plannedSalary);
                 }}
@@ -144,6 +147,7 @@ export default function FinanceToday() {
   const [adding, setAdding] = useState(false);
   const [moneyIn, setMoneyIn] = useState(false);
   const [payBill, setPayBill] = useState(false);
+  const [refund, setRefund] = useState(false);
   const today = dayjs().format(KEY);
   const month = doc ? budgetMonth(doc, today) : today.slice(0, 7);
   const account = useMemo(() => (doc ? simpleBalance(doc, today) : null), [doc, today]);
@@ -155,7 +159,7 @@ export default function FinanceToday() {
     const cardSpends: BalanceEntry[] = doc.transactions
       .filter((t) => !t.deletedAt && cardMethods.has(t.method) && t.date <= today)
       .map((t) => ({ id: t.id, date: t.date, amount: -t.amount, label: t.category, note: t.note, source: 'transaction', stamp: t.createdAt }));
-    return [...balanceEntries(doc, today), ...cardSpends].sort((x, y) => y.date.localeCompare(x.date) || y.stamp.localeCompare(x.stamp)).slice(0, 8);
+    return [...balanceEntries(doc, today), ...cardEventEntries(doc, today), ...cardSpends].sort((x, y) => y.date.localeCompare(x.date) || y.stamp.localeCompare(x.stamp)).slice(0, 8);
   }, [doc, today]);
   if (!doc || !account) return null;
 
@@ -192,6 +196,9 @@ export default function FinanceToday() {
           </Button>
           <Button variant="contained" color="secondary" startIcon={<RemoveRoundedIcon />} onClick={() => setAdding(true)}>
             Expense
+          </Button>
+          <Button variant="outlined" onClick={() => setRefund(true)}>
+            ↩️ Refund
           </Button>
           {account.cards.length > 0 && (
             <Button variant="outlined" onClick={() => setPayBill(true)}>
@@ -261,7 +268,17 @@ export default function FinanceToday() {
       </Card>
 
       {editing && <EditTransactionDialog tx={editing} onClose={() => setEditing(null)} />}
-      {moneyIn && <MoneyInDialog plannedSalary={plan.salary} onClose={() => setMoneyIn(false)} />}
+      {moneyIn && (
+        <MoneyInDialog
+          plannedSalary={plan.salary}
+          onClose={() => setMoneyIn(false)}
+          onRefund={() => {
+            setMoneyIn(false);
+            setRefund(true);
+          }}
+        />
+      )}
+      {refund && <RefundDialog onClose={() => setRefund(false)} />}
       {payBill && <PayBillDialog cards={account.cards} onClose={() => setPayBill(false)} />}
       <Dialog open={adding} onClose={() => setAdding(false)} fullWidth maxWidth="sm">
         <DialogTitle>Add expense</DialogTitle>

@@ -17,6 +17,8 @@ export interface BalanceEntry {
   source: 'salary' | 'event' | 'transaction';
   /** A card bill paid from the bank (that card's method). */
   cardBill?: string;
+  /** Money back to (or charged on) a card, not the bank: that card's method. */
+  card?: string;
   /** Sorts entries on the same day: newest last. */
   stamp: string;
 }
@@ -48,6 +50,19 @@ export function balanceEntries(doc: FinanceDoc, today: string): BalanceEntry[] {
   return out.sort((a, b) => a.date.localeCompare(b.date) || a.stamp.localeCompare(b.stamp));
 }
 
+/**
+ * Settled refunds and one-offs that land on a card rather than the bank.
+ * Positive: money back (the card owes less). They never touch the bank.
+ */
+export function cardEventEntries(doc: FinanceDoc, today: string): BalanceEntry[] {
+  const out: BalanceEntry[] = [];
+  for (const e of doc.events ?? []) {
+    if (e.deletedAt || e.status !== 'settled' || e.account !== 'card' || !e.cardMethod || !e.settledOn || e.settledOn > today) continue;
+    out.push({ id: e.id, date: e.settledOn, amount: inflow(e.kind) ? e.amount : -e.amount, label: e.description, note: null, source: 'event', stamp: e.updatedAt, card: e.cardMethod });
+  }
+  return out.sort((a, b) => a.date.localeCompare(b.date) || a.stamp.localeCompare(b.stamp));
+}
+
 /** One account's balance just before and just after an entry. */
 export interface RunningLine {
   /** "Bank", or the card's short name (its method, e.g. "HDFC"). */
@@ -68,6 +83,7 @@ export function runningBalances(doc: FinanceDoc, today: string): Map<string, Run
   const out = new Map<string, RunningLine[]>();
   const push = (id: string, line: RunningLine) => out.set(id, [...(out.get(id) ?? []), line]);
   const entries = balanceEntries(doc, today);
+  const onCards = cardEventEntries(doc, today);
   let bank = 0;
   for (const e of entries) {
     push(e.id, { account: 'Bank', kind: 'bank', before: bank, after: bank + e.amount });
@@ -77,6 +93,8 @@ export function runningBalances(doc: FinanceDoc, today: string): Map<string, Run
     const moves = [
       ...doc.transactions.filter((t) => !t.deletedAt && t.method === c.method && t.date <= today).map((t) => ({ id: t.id, date: t.date, stamp: t.createdAt, amount: t.amount })),
       ...entries.filter((e) => e.cardBill === c.method).map((e) => ({ id: e.id, date: e.date, stamp: e.stamp, amount: e.amount })),
+      // A refund to the card lowers what it owes.
+      ...onCards.filter((e) => e.card === c.method).map((e) => ({ id: e.id, date: e.date, stamp: e.stamp, amount: -e.amount })),
     ].sort((a, b) => a.date.localeCompare(b.date) || a.stamp.localeCompare(b.stamp));
     let owed = 0;
     for (const m of moves) {
@@ -96,12 +114,14 @@ export interface CardOwed {
 
 export function simpleBalance(doc: FinanceDoc, today: string): { balance: Paise; moneyIn: Paise; moneyOut: Paise; cards: CardOwed[]; onCards: Paise } {
   const entries = balanceEntries(doc, today);
+  const onCards = cardEventEntries(doc, today);
   const moneyIn = entries.filter((e) => e.amount > 0).reduce((a, e) => a + e.amount, 0);
   const moneyOut = entries.filter((e) => e.amount < 0).reduce((a, e) => a - e.amount, 0);
   const cards = doc.settings.cards.map((c) => {
     const spent = doc.transactions.filter((t) => !t.deletedAt && t.method === c.method && t.date <= today).reduce((a, t) => a + t.amount, 0);
     const paid = entries.filter((e) => e.cardBill === c.method).reduce((a, e) => a - e.amount, 0);
-    return { method: c.method, name: c.name, owed: Math.max(0, spent - paid) };
+    const back = onCards.filter((e) => e.card === c.method).reduce((a, e) => a + e.amount, 0);
+    return { method: c.method, name: c.name, owed: Math.max(0, spent - paid - back) };
   });
   return { balance: moneyIn - moneyOut, moneyIn, moneyOut, cards, onCards: cards.reduce((a, c) => a + c.owed, 0) };
 }

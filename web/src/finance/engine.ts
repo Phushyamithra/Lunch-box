@@ -15,6 +15,7 @@
  *   later is a settlement, never a second expense.
  */
 import { cardEventsBetween, receivedBonus, reliableIncome, settledCashIn } from './extras';
+import { linkedRefunds } from './refunds';
 import { addMonths, budgetMonth, cycleRange, monthOf, planFor, salaryDate, salaryReceipt, VOUCHER_METHOD, type Card, type FinanceDoc, type FinanceSettings, type Paise, type SavingsGoal, type Transaction } from './model';
 
 // ---------- dates ----------
@@ -128,6 +129,15 @@ export function monthSummary(doc: FinanceDoc, ym: string, today: string): MonthS
   const ev = settledCashIn(doc, ym);
   const otherIncome = reliableIncome(doc, ym) + receivedBonus(doc, ym);
   const logged = sumBy(txs);
+  // Refunds of purchases take the spend back out of the purchase's category (up to what that
+  // category has this month); anything beyond stays an ordinary refund in money in.
+  let refunded = 0;
+  for (const [category, amount] of linkedRefunds(doc, ym)) {
+    const back = Math.min(amount, logged.get(category) ?? 0);
+    if (back > 0) logged.set(category, (logged.get(category) ?? 0) - back);
+    refunded += back;
+  }
+  const eventsIn = ev.in - refunded;
   const take = (c: string) => {
     const v = logged.get(c) ?? 0;
     logged.delete(c);
@@ -156,7 +166,7 @@ export function monthSummary(doc: FinanceDoc, ym: string, today: string): MonthS
   };
 
   const spend = committed.reduce((a, c) => a + c.counted, 0) + budgets.reduce((a, b) => a + b.counted, 0) + everyday.counted;
-  const loggedTotal = txs.reduce((a, t) => a + t.amount, 0);
+  const loggedTotal = txs.reduce((a, t) => a + t.amount, 0) - refunded;
   const stillToPay = committed.reduce((a, c) => a + Math.max(0, c.planned - c.logged), 0);
   // Last month's salary pays this month: the real amount once it's recorded.
   const receipt = salaryReceipt(doc, addMonths(ym, -1));
@@ -172,12 +182,12 @@ export function monthSummary(doc: FinanceDoc, ym: string, today: string): MonthS
     everyday,
     loggedTotal,
     spend,
-    savings: funding + otherIncome + ev.in - ev.out - spend,
+    savings: funding + otherIncome + eventsIn - ev.out - spend,
     stillToPay,
-    available: funding + otherIncome + ev.in - ev.out - loggedTotal - stillToPay,
+    available: funding + otherIncome + eventsIn - ev.out - loggedTotal - stillToPay,
     leftInBudgets: budgets.reduce((a, b) => a + b.remaining, 0) + Math.max(0, everyday.planned - everyday.logged),
     voucherSpend,
-    eventsIn: ev.in,
+    eventsIn,
     eventsOut: ev.out,
     otherIncome,
   };
@@ -340,9 +350,14 @@ export function cardStatus(doc: FinanceDoc, card: Card, today: string): CardStat
 export function combinedCap(doc: FinanceDoc, today: string): { spent: Paise; cap: Paise; level: 'ok' | 'warn' | 'over' } {
   const methods = new Set(doc.settings.cards.map((c) => c.method));
   const ym = budgetMonth(doc, today);
-  const spent = live(doc.transactions)
+  const spent =
+    live(doc.transactions)
     .filter((t) => methods.has(t.method) && budgetMonth(doc, t.date) === ym)
-    .reduce((a, t) => a + t.amount, 0);
+    .reduce((a, t) => a + t.amount, 0) -
+    // Refunds received back on a card this month give that room back.
+    (doc.events ?? [])
+      .filter((e) => !e.deletedAt && e.kind === 'refund' && e.status === 'settled' && e.account === 'card' && !!e.cardMethod && methods.has(e.cardMethod) && !!e.settledOn && budgetMonth(doc, e.settledOn) === ym)
+      .reduce((a, e) => a + e.amount, 0);
   const cap = planFor(doc.settings, ym).combinedCardCap;
   const oneOff = live(doc.transactions)
     .filter((t) => t.oneOff && methods.has(t.method) && budgetMonth(doc, t.date) === ym)

@@ -9,7 +9,7 @@ import { useSnackbar } from '../layout/Snackbar';
 import { useFinance } from './FinanceContext';
 import { budgetMonth, cycleRange, formatINR, monthTransactions, planFor, type Transaction } from './model';
 import { budgetTimeline, byMethod } from './reports';
-import { balanceEntries, runningBalances, simpleBalance } from './balance';
+import { balanceEntries, cardEventEntries, runningBalances, simpleBalance } from './balance';
 import { MoneyInRow } from './MoneyInRow';
 import { BalancesNow, EditTransactionDialog, TransactionRow } from './TransactionForm';
 
@@ -51,7 +51,7 @@ export default function TransactionsPage() {
   const txs = all.filter((t) => (!category || t.category === category) && (!method || t.method === method));
   const range = cycleRange(doc, month);
   // Money in and card bills paid from the bank, so the list reads like a passbook (hidden while filtering).
-  const bankMoves = category || method ? [] : balanceEntries(doc, todayKey).filter((e) => e.source !== 'transaction' && e.date >= range.start && e.date <= range.end);
+  const bankMoves = category || method ? [] : [...balanceEntries(doc, todayKey), ...cardEventEntries(doc, todayKey)].filter((e) => e.source !== 'transaction' && e.date >= range.start && e.date <= range.end);
   const days = [...new Set([...txs.map((t) => t.date), ...bankMoves.map((e) => e.date)])].sort((a, b) => b.localeCompare(a));
   const cats = [...new Set(all.map((t) => t.category))];
   const total = txs.reduce((a, t) => a + t.amount, 0);

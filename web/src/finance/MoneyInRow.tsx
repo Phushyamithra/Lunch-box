@@ -29,7 +29,7 @@ export function MoneyInRow({ entry, running }: { entry: BalanceEntry; running?: 
         <Box sx={{ flexGrow: 1, minWidth: 0 }}>
           <Typography sx={{ fontWeight: 600 }}>{entry.label}</Typography>
           <Typography variant="body2" color="text.secondary" noWrap>
-            {dayjs(entry.date).format('ddd D MMM')} · {entry.cardBill ? 'card bill from the bank' : entry.amount > 0 ? 'money in' : 'money out'}
+            {dayjs(entry.date).format('ddd D MMM')} · {entry.cardBill ? 'card bill from the bank' : entry.card ? (entry.amount > 0 ? `back to ${entry.card}` : `charged on ${entry.card}`) : entry.amount > 0 ? 'money in' : 'money out'}
             {entry.note ? ` · ${entry.note}` : ''}
           </Typography>
         </Box>

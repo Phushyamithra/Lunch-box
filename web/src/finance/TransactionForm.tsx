@@ -3,6 +3,8 @@ import dayjs from 'dayjs';
 import { useState, type Dispatch, type SetStateAction } from 'react';
 import { useSnackbar } from '../layout/Snackbar';
 import { useFinance } from './FinanceContext';
+import { RefundDialog } from './RefundDialog';
+import { refundState } from './refunds';
 import type { RunningLine } from './balance';
 import { voucherState } from './extras';
 import { formatINR, newTransaction, VOUCHER_METHOD, validateTransaction, type Paise, type Transaction, type TransactionInput } from './model';
@@ -104,6 +106,7 @@ function VoucherHint({ amount }: { amount: number | null }) {
 export function EditTransactionDialog({ tx, onClose }: { tx: Transaction; onClose: () => void }) {
   const { doc, update } = useFinance();
   const toast = useSnackbar();
+  const [refunding, setRefunding] = useState(false);
   const [form, setForm] = useState<DraftTx>({ date: tx.date, amount: tx.amount, category: tx.category, method: tx.method, note: tx.note, oneOff: tx.oneOff, cashbackCheck: tx.cashbackCheck });
   const input = { ...form, amount: form.amount ?? 0 };
   const error = validateTransaction(input, doc!.settings);
@@ -130,14 +133,18 @@ export function EditTransactionDialog({ tx, onClose }: { tx: Transaction; onClos
         {error && <Alert severity="warning" sx={{ mt: 1.5 }}>{error}</Alert>}
       </DialogContent>
       <DialogActions>
-        <Button color="error" onClick={() => void remove()} sx={{ mr: 'auto' }}>
+        <Button color="error" onClick={() => void remove()}>
           Delete
+        </Button>
+        <Button onClick={() => setRefunding(true)} sx={{ mr: 'auto', whiteSpace: 'nowrap' }}>
+          ↩️ Refund
         </Button>
         <Button onClick={onClose}>Cancel</Button>
         <Button variant="contained" disabled={!!error} onClick={() => void save()}>
           Save
         </Button>
       </DialogActions>
+      {refunding && <RefundDialog tx={tx} onClose={() => setRefunding(false)} onSaved={onClose} />}
     </Dialog>
   );
 }
@@ -177,6 +184,8 @@ export function BalancesNow({ balance, cards }: { balance: Paise; cards: { metho
 }
 
 export function TransactionRow({ tx, onOpen, selected, running }: { tx: Transaction; onOpen: () => void; selected?: boolean; running?: RunningLine[] }) {
+  const { doc } = useFinance();
+  const refund = doc ? refundState(doc, tx) : null;
   return (
     <Box
       component="button"
@@ -194,7 +203,17 @@ export function TransactionRow({ tx, onOpen, selected, running }: { tx: Transact
         </Typography>
       </Box>
       <Box sx={{ flexShrink: 0, textAlign: 'right' }}>
-        <Typography sx={{ fontWeight: 700, fontVariantNumeric: 'tabular-nums' }}>{formatINR(tx.amount)}</Typography>
+        <Typography sx={{ fontWeight: 700, fontVariantNumeric: 'tabular-nums', textDecoration: refund?.full ? 'line-through' : 'none', opacity: refund?.full ? 0.6 : 1 }}>{formatINR(tx.amount)}</Typography>
+        {refund && refund.received > 0 && (
+          <Typography variant="caption" color="success.main" component="div" sx={{ fontWeight: 600, whiteSpace: 'nowrap' }}>
+            ↩️ {refund.full ? 'Refunded' : `${formatINR(refund.received)} refunded`}
+          </Typography>
+        )}
+        {refund && refund.pending > 0 && (
+          <Typography variant="caption" color="warning.main" component="div" sx={{ fontWeight: 600, whiteSpace: 'nowrap' }}>
+            ⏳ {formatINR(refund.pending)} refund pending
+          </Typography>
+        )}
         <RunningNote lines={running} />
       </Box>
     </Box>
