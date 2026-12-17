@@ -28,7 +28,7 @@ import {
   useTheme,
 } from '@mui/material';
 import { motion } from 'framer-motion';
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type Dispatch, type SetStateAction } from 'react';
 import { NumberStepper } from '../fitness/NumberStepper';
 import { useFood } from '../food/FoodContext';
 import { useSnackbar } from '../layout/Snackbar';
@@ -45,15 +45,27 @@ import {
   mealPrepSnapshot,
   nutrientsFor,
   unitsFor,
-  type Entry,
   type Food,
   type MealSlot,
 } from './foodLog';
+import {
+  defaultQuantity,
+  fromEntry,
+  fromFood,
+  loggedBefore,
+  pickForFood,
+  pickForMenuItem,
+  picksKcal,
+  preferredUnit,
+  togglePick,
+  upsertPick,
+  type FoodPick,
+  type PickInput,
+} from './picks';
 import { useSettings } from '../settings/SettingsContext';
 import { useNutrition } from './NutritionContext';
 import { CATEGORY_ORDER } from './reference/catalog';
 import { dietAllowed, searchFoods, type DietFilter } from './search';
-import type { EntryInput } from './nutritionApi';
 
 type Mode = 'search' | 'scan' | 'out' | 'quick' | 'mealprep';
 
@@ -67,9 +79,14 @@ export function AddFoodSheet({ open, day, meal: initialMeal, onClose }: { open: 
   const [creating, setCreating] = useState<string | null>(null);
   const [copying, setCopying] = useState<Food | null>(null);
   const [menuItem, setMenuItem] = useState<RestaurantItem | null>(null);
+  // Ticked foods live here, so they survive searching, the portion step and creating a new food.
+  const [picks, setPicks] = useState<FoodPick[]>([]);
+  const { data } = useNutrition();
+  const toast = useSnackbar();
 
   const close = () => {
     setPicked(null);
+    setPicks([]);
     setMenuItem(null);
     setMode('search');
     onClose();
@@ -106,7 +123,21 @@ export function AddFoodSheet({ open, day, meal: initialMeal, onClose }: { open: 
         {/* No exit wait: switching steps is instant, the new step just slides in. */}
           {picked ? (
             <motion.div key="portion" initial={{ opacity: 0, x: 16 }} animate={{ opacity: 1, x: 0 }} transition={{ duration: 0.18 }}>
-              <PortionStep food={picked.food} quantity={picked.quantity} unit={picked.unit} day={day} meal={meal} onAdded={() => setPicked(null)} onCopy={(f) => setCopying(f)} />
+              <PortionStep
+                food={picked.food}
+                quantity={picked.quantity}
+                unit={picked.unit}
+                day={day}
+                meal={meal}
+                ticked={picks.some((p) => p.key === picked.food.id)}
+                others={picks.filter((p) => p.key !== picked.food.id).length}
+                onTick={(input) => {
+                  setPicks((ps) => upsertPick(ps, { key: picked.food.id, input }));
+                  setPicked(null);
+                }}
+                onAdded={() => setPicked(null)}
+                onCopy={(f) => setCopying(f)}
+              />
             </motion.div>
           ) : (
             <motion.div key="list" initial={{ opacity: 0, x: -16 }} animate={{ opacity: 1, x: 0 }} transition={{ duration: 0.18 }}>
@@ -121,6 +152,8 @@ export function AddFoodSheet({ open, day, meal: initialMeal, onClose }: { open: 
                 <SearchStep
                   day={day}
                   meal={meal}
+                  picks={picks}
+                  setPicks={setPicks}
                   onPick={(food, quantity, unit) => setPicked({ food, quantity, unit })}
                   onCreate={(name) => setCreating(name)}
                   onAddedAll={close}
@@ -145,7 +178,12 @@ export function AddFoodSheet({ open, day, meal: initialMeal, onClose }: { open: 
         onClose={(saved) => {
           setCreating(null);
           setCopying(null);
-          if (saved) setPicked({ food: saved });
+          if (!saved) return;
+          if (picks.length > 0) {
+            // Already ticking: the new food joins the ticks, and nothing ticked is lost.
+            setPicks((ps) => upsertPick(ps, pickForFood(saved, data!.entries)));
+            toast(`☑️ ${saved.name} created and ticked`);
+          } else setPicked({ food: saved });
         }}
       />
     </Dialog>
@@ -167,40 +205,65 @@ const readFilter = (): DietFilter => {
   }
 };
 
-function FoodRow({ f, onPick }: { f: Food; onPick: (f: Food) => void }) {
+function TickBox({ checked, name, onToggle }: { checked: boolean; name: string; onToggle: () => void }) {
+  return <Checkbox edge="end" checked={checked} onChange={onToggle} inputProps={{ 'aria-label': `${checked ? 'Untick' : 'Tick'} ${name}` }} />;
+}
+
+function FoodRow({ f, onPick, checked, onToggle }: { f: Food; onPick: (f: Food) => void; checked: boolean; onToggle: () => void }) {
   return (
-    <ListItemButton onClick={() => onPick(f)} sx={{ borderRadius: 1 }}>
-      <ListItemText
-        primary={
-          <>
-            {f.diet && <span aria-label={DIET[f.diet].label}>{DIET[f.diet].emoji} </span>}
-            {f.name}
-            {f.brand && (
-              <Typography component="span" variant="caption" color="text.secondary">
-                {' '}
-                · {f.brand}
-              </Typography>
-            )}
-          </>
-        }
-        secondary={`${Math.round(f.kcal)} kcal · P ${f.protein} · C ${f.carbs} · F ${f.fat} ${f.basis === 'serving' ? 'per serving' : f.basis === '100ml' ? 'per 100 ml' : 'per 100 g'}${
-          f.portions[0] ? ` · ${f.portions[0].label} = ${Math.round((f.kcal * f.portions[0].grams) / 100)} kcal` : ''
-        }`}
-      />
-      <Chip
-        size="small"
-        variant="outlined"
-        label={f.user_id ? 'Mine' : f.verification === 'official' ? 'Official' : 'Estimated'}
-        color={f.user_id ? 'secondary' : f.verification === 'official' ? 'success' : 'default'}
-        sx={{ ml: 1, flexShrink: 0 }}
-      />
-    </ListItemButton>
+    <ListItem disablePadding secondaryAction={<TickBox checked={checked} name={f.name} onToggle={onToggle} />}>
+      <ListItemButton onClick={() => onPick(f)} sx={{ borderRadius: 1 }}>
+        <ListItemText
+          primary={
+            <>
+              {f.diet && <span aria-label={DIET[f.diet].label}>{DIET[f.diet].emoji} </span>}
+              {f.name}
+              {f.brand && (
+                <Typography component="span" variant="caption" color="text.secondary">
+                  {' '}
+                  · {f.brand}
+                </Typography>
+              )}
+            </>
+          }
+          secondary={`${Math.round(f.kcal)} kcal · P ${f.protein} · C ${f.carbs} · F ${f.fat} ${f.basis === 'serving' ? 'per serving' : f.basis === '100ml' ? 'per 100 ml' : 'per 100 g'}${
+            f.portions[0] ? ` · ${f.portions[0].label} = ${Math.round((f.kcal * f.portions[0].grams) / 100)} kcal` : ''
+          }`}
+        />
+        <Chip
+          size="small"
+          variant="outlined"
+          label={f.user_id ? 'Mine' : f.verification === 'official' ? 'Official' : 'Estimated'}
+          color={f.user_id ? 'secondary' : f.verification === 'official' ? 'success' : 'default'}
+          sx={{ ml: 1, flexShrink: 0 }}
+        />
+      </ListItemButton>
+    </ListItem>
   );
 }
+
+/** A food you've had before (Frequent, or found by search): tick it, or tap to change the amount. */
+function PastRow({ name, secondary, checked, onToggle, onOpen }: { name: string; secondary: string; checked: boolean; onToggle: () => void; onOpen: () => void }) {
+  return (
+    <ListItem disablePadding secondaryAction={<TickBox checked={checked} name={name} onToggle={onToggle} />}>
+      <ListItemButton onClick={onOpen} sx={{ borderRadius: 1 }}>
+        <ListItemText primary={name} secondary={secondary} />
+      </ListItemButton>
+    </ListItem>
+  );
+}
+
+const amountOf = (i: PickInput) => (i.source === 'food' || i.source === 'restaurant' ? `${i.quantity} × ${i.unit} · ` : '');
+const daysAgo = (day: string, today: string) => {
+  const d = Math.round((new Date(today).getTime() - new Date(day).getTime()) / 86400000);
+  return d <= 0 ? 'today' : d === 1 ? 'yesterday' : d < 60 ? `${d} days ago` : `${Math.round(d / 30)} months ago`;
+};
 
 function SearchStep({
   day,
   meal,
+  picks,
+  setPicks,
   onPick,
   onCreate,
   onAddedAll,
@@ -208,6 +271,8 @@ function SearchStep({
 }: {
   day: string;
   meal: MealSlot;
+  picks: FoodPick[];
+  setPicks: Dispatch<SetStateAction<FoodPick[]>>;
   onPick: (f: Food, quantity?: number, unit?: string) => void;
   onCreate: (name: string) => void;
   onAddedAll: () => void;
@@ -219,18 +284,34 @@ function SearchStep({
   const [filter, setFilter] = useState<DietFilter>(readFilter);
   const [category, setCategory] = useState<string | null>(null);
   const foods = data!.foods;
-  const frequent = useMemo(() => frequentFoods(data!.entries, day, meal), [data, day, meal]);
-  const [ticked, setTicked] = useState<string[]>([]);
+  const entries = data!.entries;
+  const foodById = useMemo(() => new Map(foods.map((f) => [f.id, f])), [foods]);
+  const frequent = useMemo(() => frequentFoods(entries, day, meal), [entries, day, meal]);
   const [adding, setAdding] = useState(false);
-  const chosen = frequent.filter((f) => ticked.includes(f.key));
-  const chosenKcal = Math.round(chosen.reduce((a, f) => a + f.last.kcal, 0));
+  const pickedKcal = picksKcal(picks);
   const results = useMemo(() => searchFoods(foods, q, filter), [foods, q, filter]);
+  const before = useMemo(() => loggedBefore(entries, day, q, new Set(results.map((f) => f.id))), [entries, day, q, results]);
   const menuHits = useMemo(() => searchMenu(q).filter((i) => dietAllowed(i.diet, filter)).slice(0, 8), [q, filter]);
   const categories = useMemo(() => {
     const present = new Set(foods.map((f) => f.category).filter((c): c is string => Boolean(c)));
     return [...(CATEGORY_ORDER as string[]).filter((c) => present.has(c)), ...[...present].filter((c) => !(CATEGORY_ORDER as string[]).includes(c))];
   }, [foods]);
   const inCategory = category ? foods.filter((f) => f.category === category && dietAllowed(f.diet, filter)).sort((a, b) => a.name.localeCompare(b.name)) : [];
+  const searching = Boolean(q.trim());
+
+  const isTicked = (key: string) => picks.some((p) => p.key === key);
+  const toggle = (pick: FoodPick) => setPicks((ps) => togglePick(ps, pick));
+  const toggleFood = (f: Food) => toggle(pickForFood(f, entries));
+
+  // Ticked foods not on screen right now (picked under another search, or just created) stay listed on top.
+  const shown = new Set<string>(
+    searching
+      ? [...results.map((f) => f.id), ...before.map((b) => b.key), ...menuHits.map((i) => pickForMenuItem(i).key)]
+      : category
+        ? inCategory.map((f) => f.id)
+        : frequent.map((f) => f.key),
+  );
+  const offScreen = picks.filter((p) => !shown.has(p.key));
 
   const chooseFilter = (f: DietFilter) => {
     setFilter(f);
@@ -241,32 +322,35 @@ function SearchStep({
     }
   };
 
-  const copyOf = (last: Entry): EntryInput => {
-    const input: EntryInput = { ...last, day, meal, meal_log_id: null };
-    for (const k of ['id', 'logged_at', 'deleted_at'] as const) delete (input as unknown as Record<string, unknown>)[k];
-    return input;
-  };
-  const again = async (last: Entry) => {
+  const again = async (input: PickInput) => {
     try {
-      await addEntry(copyOf(last));
-      toast(`✅ ${last.name} added`);
+      await addEntry({ ...input, day, meal });
+      toast(`✅ ${input.name} added`);
     } catch (e) {
       toast(`Not saved: ${e instanceof Error ? e.message : 'error'}`, { severity: 'error' });
     }
+  };
+  /** Open the amount step at the ticked amount if it's ticked, else at the amount you had it last. */
+  const open = (key: string, fallback: PickInput) => {
+    const input = picks.find((p) => p.key === key)?.input ?? fallback;
+    const food = input.food_id ? foodById.get(input.food_id) : undefined;
+    if (food) onPick(food, input.quantity, input.unit);
+    else void again(input);
   };
   const addTicked = async () => {
     setAdding(true);
     let done = 0;
     try {
-      for (const f of chosen) {
-        await addEntry(copyOf(f.last));
+      for (const p of picks) {
+        await addEntry({ ...p.input, day, meal });
         done += 1;
       }
-      toast(`✅ ${done} ${done === 1 ? 'food' : 'foods'} added · ${chosenKcal} kcal`);
+      toast(`✅ ${done} ${done === 1 ? 'food' : 'foods'} added · ${pickedKcal} kcal`);
+      setPicks([]);
       onAddedAll();
     } catch (e) {
-      setTicked(chosen.slice(done).map((f) => f.key));
-      toast(`${done} of ${chosen.length} added, then: ${e instanceof Error ? e.message : 'error'}`, { severity: 'error' });
+      setPicks(picks.slice(done));
+      toast(`${done} of ${picks.length} added, then: ${e instanceof Error ? e.message : 'error'}`, { severity: 'error' });
     } finally {
       setAdding(false);
     }
@@ -290,45 +374,60 @@ function SearchStep({
         ))}
       </Box>
       <List dense disablePadding>
-        {!q.trim() && !category && frequent.length > 0 && <ListSubheader disableSticky>Frequent · tick several to add together</ListSubheader>}
-        {!q.trim() &&
+        {offScreen.length > 0 && <ListSubheader disableSticky>☑️ Ticked</ListSubheader>}
+        {offScreen.map((p) => (
+          <PastRow
+            key={p.key}
+            name={p.input.name}
+            secondary={`${amountOf(p.input)}${p.input.kcal} kcal · ${p.input.protein} g protein`}
+            checked
+            onToggle={() => toggle(p)}
+            onOpen={() => open(p.key, p.input)}
+          />
+        ))}
+        {!searching && !category && frequent.length > 0 && <ListSubheader disableSticky>Frequent · tick several to add together</ListSubheader>}
+        {!searching &&
           !category &&
-          frequent.map((f) => {
-            const food = f.food_id ? foods.find((x) => x.id === f.food_id) : undefined;
+          frequent.map((f) => (
+            <PastRow
+              key={f.key}
+              name={f.name}
+              secondary={`${f.food_id && foodById.has(f.food_id) ? `${f.last.quantity} × ${f.last.unit}` : 'tap to add again'} · ${f.last.kcal} kcal · ${f.last.protein} g protein · ${f.count}× in 30 days`}
+              checked={isTicked(f.key)}
+              onToggle={() => toggle({ key: f.key, input: fromEntry(f.last) })}
+              onOpen={() => open(f.key, fromEntry(f.last))}
+            />
+          ))}
+        {searching && before.length > 0 && <ListSubheader disableSticky>🕘 You’ve had before</ListSubheader>}
+        {searching &&
+          before.map((b) => (
+            <PastRow
+              key={b.key}
+              name={b.name}
+              secondary={`${amountOf(b.last)}${b.last.kcal} kcal · last ${daysAgo(b.last.day, day)} · ${b.count}×`}
+              checked={isTicked(b.key)}
+              onToggle={() => toggle({ key: b.key, input: fromEntry(b.last) })}
+              onOpen={() => open(b.key, fromEntry(b.last))}
+            />
+          ))}
+        {searching && results.length > 0 && before.length > 0 && <ListSubheader disableSticky>Foods</ListSubheader>}
+        {searching && results.map((f) => <FoodRow key={f.id} f={f} onPick={(x) => open(x.id, pickForFood(x, entries).input)} checked={isTicked(f.id)} onToggle={() => toggleFood(f)} />)}
+        {searching && menuHits.length > 0 && <ListSubheader disableSticky>Restaurants</ListSubheader>}
+        {searching &&
+          menuHits.map((i) => {
+            const pick = pickForMenuItem(i);
             return (
-              <ListItem
-                key={f.key}
-                disablePadding
-                secondaryAction={
-                  <Checkbox
-                    edge="end"
-                    checked={ticked.includes(f.key)}
-                    onChange={() => setTicked(ticked.includes(f.key) ? ticked.filter((k) => k !== f.key) : [...ticked, f.key])}
-                    inputProps={{ 'aria-label': `Select ${f.name}` }}
-                  />
-                }
-              >
-                <ListItemButton onClick={() => (food ? onPick(food, f.last.quantity, f.last.unit) : void again(f.last))} sx={{ borderRadius: 1 }}>
+              <ListItem key={i.id} disablePadding secondaryAction={<TickBox checked={isTicked(pick.key)} name={i.name} onToggle={() => toggle(pick)} />}>
+                <ListItemButton onClick={() => onPickMenu(i)} sx={{ borderRadius: 1 }}>
                   <ListItemText
-                    primary={f.name}
-                    secondary={`${food ? `${f.last.quantity} × ${f.last.unit}` : 'tap to add again'} · ${f.last.kcal} kcal · ${f.last.protein} g protein · ${f.count}× in 30 days`}
+                    primary={`${DIET[i.diet].emoji} ${i.name}`}
+                    secondary={`${chainOf(i.chain).emoji} ${chainOf(i.chain).name} · ${Math.round(i.options[0].kcal)} kcal${i.options.length > 1 ? ` · ${i.options.length} sizes (tick = ${i.options[0].label})` : ''}`}
                   />
+                  <Chip size="small" variant="outlined" color="success" label="Official" sx={{ ml: 1, flexShrink: 0 }} />
                 </ListItemButton>
               </ListItem>
             );
           })}
-        {q.trim() && results.map((f) => <FoodRow key={f.id} f={f} onPick={onPick} />)}
-        {q.trim() && menuHits.length > 0 && <ListSubheader disableSticky>Restaurants</ListSubheader>}
-        {q.trim() &&
-          menuHits.map((i) => (
-            <ListItemButton key={i.id} onClick={() => onPickMenu(i)} sx={{ borderRadius: 1 }}>
-              <ListItemText
-                primary={`${DIET[i.diet].emoji} ${i.name}`}
-                secondary={`${chainOf(i.chain).emoji} ${chainOf(i.chain).name} · ${Math.round(i.options[0].kcal)} kcal${i.options.length > 1 ? ` · ${i.options.length} sizes` : ''}`}
-              />
-              <Chip size="small" variant="outlined" color="success" label="Official" sx={{ ml: 1, flexShrink: 0 }} />
-            </ListItemButton>
-          ))}
         {category && (
           <ListSubheader disableSticky sx={{ display: 'flex', alignItems: 'center' }}>
             <Box sx={{ flexGrow: 1 }}>{category}</Box>
@@ -338,10 +437,10 @@ function SearchStep({
           </ListSubheader>
         )}
         {inCategory.map((f) => (
-          <FoodRow key={f.id} f={f} onPick={onPick} />
+          <FoodRow key={f.id} f={f} onPick={(x) => open(x.id, pickForFood(x, entries).input)} checked={isTicked(f.id)} onToggle={() => toggleFood(f)} />
         ))}
       </List>
-      {!q.trim() && !category && categories.length > 0 && (
+      {!searching && !category && categories.length > 0 && (
         <Box>
           <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 700 }}>
             Browse
@@ -353,18 +452,22 @@ function SearchStep({
           </Box>
         </Box>
       )}
-      {q.trim() && results.length === 0 && menuHits.length === 0 && (
+      {searching && results.length === 0 && menuHits.length === 0 && before.length === 0 && (
         <Typography variant="body2" color="text.secondary">
           No match{filter !== 'all' ? ' with this diet filter' : ''}. Create it once and it’s yours from then on, or use Quick add.
+          {picks.length > 0 ? ' What you’ve ticked stays ticked.' : ''}
         </Typography>
       )}
       <Button startIcon={<AddRoundedIcon />} onClick={() => onCreate(q.trim())} sx={{ alignSelf: 'flex-start' }}>
         {q.trim() ? `Create “${q.trim()}”` : 'Create a food'}
       </Button>
-      {chosen.length > 0 && (
-        <Box sx={{ position: 'sticky', bottom: 0, zIndex: 1, py: 1, bgcolor: 'background.paper' }}>
+      {picks.length > 0 && (
+        <Box sx={{ position: 'sticky', bottom: 0, zIndex: 1, py: 1, bgcolor: 'background.paper', display: 'flex', gap: 1 }}>
           <Button variant="contained" size="large" fullWidth disabled={adding} onClick={() => void addTicked()} sx={{ minHeight: 52 }}>
-            Add {chosen.length} {chosen.length === 1 ? 'food' : 'foods'} · {chosenKcal} kcal
+            Add {picks.length} {picks.length === 1 ? 'food' : 'foods'} · {pickedKcal} kcal
+          </Button>
+          <Button onClick={() => setPicks([])} disabled={adding} sx={{ flexShrink: 0 }}>
+            Clear
           </Button>
         </Box>
       )}
@@ -378,6 +481,9 @@ function PortionStep({
   unit,
   day,
   meal,
+  ticked = false,
+  others = 0,
+  onTick,
   onAdded,
   onCopy,
 }: {
@@ -386,15 +492,21 @@ function PortionStep({
   unit?: string;
   day: string;
   meal: MealSlot;
+  /** This food is already ticked / how many other foods are. */
+  ticked?: boolean;
+  others?: number;
+  onTick?: (input: PickInput) => void;
   onAdded: () => void;
   onCopy?: (f: Food) => void;
 }) {
   const { addEntry } = useNutrition();
   const toast = useSnackbar();
   const units = unitsFor(food);
-  const preferred = units.find((u) => unit !== undefined && (u.key === unit || u.key === `p:${unit}`)) ?? units.find((u) => u.key.startsWith('p:')) ?? units.find((u) => u.key === 'serving') ?? units[0];
+  const preferred = preferredUnit(food, unit);
   const [unitKey, setUnitKey] = useState(preferred.key);
-  const [qty, setQty] = useState(quantity ?? (preferred.key === 'g' || preferred.key === 'ml' ? 100 : 1));
+  const [qty, setQty] = useState(quantity ?? defaultQuantity(preferred.key));
+  // Once something is ticked, ticking is the main action: everything goes in together.
+  const ticking = Boolean(onTick) && (ticked || others > 0);
   const [busy, setBusy] = useState(false);
   const also = useAlsoAdd(day, meal);
   const grams = unitKey === 'g' || unitKey === 'ml';
@@ -404,24 +516,20 @@ function PortionStep({
     if (!(qty > 0)) return toast('Enter how much you had.', { severity: 'info' });
     setBusy(true);
     try {
-      await addToAll(also.targets, {
-        ...nutrients,
-        food_id: food.id,
-        meal_log_id: null,
-        source: 'food',
-        name: food.brand ? `${food.name} (${food.brand})` : food.name,
-        quantity: qty,
-        unit: units.find((u) => u.key === unitKey)?.key.replace(/^p:/, '') ?? unitKey,
-        grams: weight,
-        verification: food.verification,
-      }, addEntry);
-      toast(also.targets.length > 1 ? `✅ ${food.name} added to ${also.targets.length} meals` : `✅ ${food.name} · ${nutrients.kcal} kcal`);
+      const targets = ticking ? [{ day, meal }] : also.targets;
+      await addToAll(targets, fromFood(food, qty, unitKey), addEntry);
+      toast(targets.length > 1 ? `✅ ${food.name} added to ${also.targets.length} meals` : `✅ ${food.name} · ${nutrients.kcal} kcal`);
       onAdded();
     } catch (e) {
       toast(`Not saved: ${e instanceof Error ? e.message : 'error'}`, { severity: 'error' });
     } finally {
       setBusy(false);
     }
+  };
+
+  const tick = () => {
+    if (!(qty > 0)) return toast('Enter how much you had.', { severity: 'info' });
+    onTick?.(fromFood(food, qty, unitKey));
   };
 
   return (
@@ -497,10 +605,24 @@ function PortionStep({
           {nutrients.fibre ? ` · fibre ${nutrients.fibre} g` : ''}
         </Typography>
       )}
-      <AlsoAddPicker state={also} />
-      <Button variant="contained" size="large" onClick={() => void add()} disabled={busy} sx={{ minHeight: 52 }}>
-        {also.targets.length > 1 ? `Add to ${also.targets.length} meals · ${nutrients.kcal} kcal each` : `Add · ${nutrients.kcal} kcal`}
-      </Button>
+      {ticking ? (
+        <>
+          <Button variant="contained" size="large" onClick={tick} sx={{ minHeight: 52 }}>
+            {ticked ? `☑️ Keep ticked · ${nutrients.kcal} kcal` : `☑️ Tick it · ${others + 1} ticked`}
+          </Button>
+          <Button onClick={() => void add()} disabled={busy}>
+            Add only this now · {nutrients.kcal} kcal
+          </Button>
+        </>
+      ) : (
+        <>
+          <AlsoAddPicker state={also} />
+          <Button variant="contained" size="large" onClick={() => void add()} disabled={busy} sx={{ minHeight: 52 }}>
+            {also.targets.length > 1 ? `Add to ${also.targets.length} meals · ${nutrients.kcal} kcal each` : `Add · ${nutrients.kcal} kcal`}
+          </Button>
+          {onTick && <Button onClick={tick}>☑️ Tick it and pick more</Button>}
+        </>
+      )}
     </Stack>
   );
 }

@@ -249,6 +249,10 @@ export default function FinanceToday() {
           <Metric value={formatINR(summary.leftInBudgets)} caption="left in budgets" />
           <Metric value={formatINR(summary.savings)} caption="expected to save" />
         </Box>
+        <Typography variant="caption" color="text.secondary" component="p" sx={{ mt: 1 }}>
+          Left: still yours to spend this month (budgets plus the everyday card allowance) without touching savings. Save: what’s left at month end if you
+          spend all of that. Spend less and it grows.
+        </Typography>
       </Card>
 
       <SectionTiles sections={FINANCE_SECTIONS} />
