@@ -63,4 +63,28 @@ describe('reference catalog', () => {
     expect(byCode.get('dish-chicken-biryani')!.diet).toBe('nonveg');
     expect(byCode.get('ing-honey')!.diet).toBe('veg');
   });
+  it('fruits come from IFCT (or USDA) with real sizes, medium first', () => {
+    for (const code of ['ing-custard-apple', 'ing-litchi', 'ing-jamun', 'ing-muskmelon', 'ing-mosambi', 'ing-jackfruit', 'ing-watermelon']) {
+      expect(byCode.get(code), code).toMatchObject({ category: 'Fruits', verification: 'official', source: 'ifct' });
+    }
+    expect(byCode.get('ing-kiwi')).toMatchObject({ source: 'usda', kcal: 61 });
+    expect(byCode.get('ing-banana')!.portions[0]).toEqual({ label: '1 medium banana (7–8 in)', grams: 118 });
+    expect(byCode.get('ing-apple')!.portions.map((p) => p.grams)).toEqual([182, 149, 223, 109]);
+    expect(byCode.get('ing-custard-apple')!.portions[0].grams).toBe(155);
+  });
+
+  it('sandwiches are estimated recipes with the right diet and sensible calories', () => {
+    const sandwiches = foods.filter((f) => f.category === 'Sandwiches');
+    expect(sandwiches.length).toBeGreaterThanOrEqual(15);
+    for (const f of sandwiches) {
+      expect(f.verification, f.code).toBe('estimated');
+      const one = (f.kcal * f.portions[0].grams) / 100;
+      expect(one, f.code).toBeGreaterThan(150);
+      expect(one, f.code).toBeLessThan(800);
+    }
+    expect(byCode.get('dish-veg-sandwich')!.diet).toBe('veg');
+    expect(byCode.get('dish-egg-sandwich')!.diet).toBe('egg');
+    expect(byCode.get('dish-chicken-sandwich')!.diet).toBe('nonveg');
+    expect(byCode.get('ing-mayonnaise')!.diet).toBe('egg');
+  });
 });

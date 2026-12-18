@@ -40,7 +40,14 @@ export function ingredient(ref: string): RefNutrients & { name: string; diet: Di
   if (ref.startsWith('usda:')) {
     const u = USDA[ref.slice(5)];
     if (!u) throw new Error(`Unknown USDA ingredient ${ref}`);
-    const diet: DietType = ['butter', 'cream', 'curd', 'honey', 'milk_chocolate', 'dark_chocolate', 'mozzarella', 'cream_cheese', 'popcorn_microwave', 'popcorn_caramel', 'popcorn_cheese', 'cheese_puffs', 'latte', 'latte_nonfat', 'cappuccino', 'cappuccino_nonfat'].includes(ref.slice(5)) ? 'veg' : 'vegan';
+    // Packaged bread often has milk solids, so it's marked veg rather than vegan.
+    const key = ref.slice(5);
+    const diet: DietType =
+      key === 'mayonnaise'
+        ? 'egg'
+        : ['butter', 'cream', 'curd', 'honey', 'milk_chocolate', 'dark_chocolate', 'mozzarella', 'cream_cheese', 'popcorn_microwave', 'popcorn_caramel', 'popcorn_cheese', 'cheese_puffs', 'latte', 'latte_nonfat', 'cappuccino', 'cappuccino_nonfat', 'bread_white', 'bread_wholewheat', 'cheese_slice'].includes(key)
+          ? 'veg'
+          : 'vegan';
     const { fdcId, name, ...n } = u;
     return { ...n, name, diet, source: 'usda', url: usdaUrl(fdcId) };
   }

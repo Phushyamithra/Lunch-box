@@ -48,4 +48,10 @@ export const USDA: Record<string, RefNutrients & { name: string; fdcId: number }
   cheese_puffs: { fdcId: 167949, name: 'Snacks, corn-based, extruded, puffs or twists, cheese-flavor', kcal: 567, protein: 5.46, fat: 36.5, carbs: 53.7, fibre: 0.8, sugar: 3.57, sodium_mg: 928 },
   lotus_seeds: { fdcId: 170149, name: 'Seeds, lotus seeds, dried', kcal: 332, protein: 15.4, fat: 1.97, carbs: 64.5, fibre: 0, sugar: null, sodium_mg: 5 },
   soy_flour_defatted: { fdcId: 174275, name: 'Soy flour, defatted', kcal: 327, protein: 51.5, fat: 1.22, carbs: 16.4, fibre: 17.5, sugar: 16.4, sodium_mg: 20 },
+  // Sandwich staples and kiwi (not in IFCT), fetched 2026-12-19. Mayonnaise is made with egg.
+  bread_white: { fdcId: 174924, name: 'Bread, white, commercially prepared', kcal: 266, protein: 8.85, fat: 3.33, carbs: 46.72, fibre: 2.7, sugar: 5.67, sodium_mg: 490 },
+  bread_wholewheat: { fdcId: 172688, name: 'Bread, whole-wheat, commercially prepared', kcal: 252, protein: 12.45, fat: 3.5, carbs: 36.71, fibre: 6, sugar: 4.34, sodium_mg: 455 },
+  mayonnaise: { fdcId: 171009, name: 'Salad dressing, mayonnaise, regular', kcal: 680, protein: 0.96, fat: 74.85, carbs: 0.57, fibre: 0, sugar: 0.57, sodium_mg: 635 },
+  cheese_slice: { fdcId: 170853, name: 'Cheese, pasteurized process, American (cheese slice)', kcal: 366, protein: 18.13, fat: 30.71, carbs: 4.78, fibre: 0, sugar: 2.26, sodium_mg: 1671 },
+  kiwi: { fdcId: 168153, name: 'Kiwifruit, green, raw', kcal: 61, protein: 1.14, fat: 0.52, carbs: 11.66, fibre: 3, sugar: 8.99, sodium_mg: 3 },
 };

@@ -11,7 +11,10 @@
  *   is linked). Where the label prints no fibre, fibre is 0 and noted.
  *
  * Ingredient keys: an IFCT code ("A015") or "usda:<key>" (see usda.ts).
- * Household portions are approximate and always shown in grams.
+ * Household portions are approximate and always shown in grams. Fruit sizes
+ * (small / medium / large, a cup, a wedge…) are USDA FoodData Central's
+ * household weights for the edible part; fruits USDA has no sizes for get a
+ * katori or grams only, rather than a guessed weight.
  */
 
 export type Category =
@@ -21,6 +24,7 @@ export type Category =
   | 'Sabzi & curries'
   | 'Non-veg'
   | 'Breakfast'
+  | 'Sandwiches'
   | 'Snacks & street food'
   | 'Sweets'
   | 'Beverages'
@@ -34,6 +38,7 @@ export type Category =
 /** Browse order: everyday meals first, raw ingredients last. */
 export const CATEGORY_ORDER: Category[] = [
   'Breakfast',
+  'Sandwiches',
   'Rice & grains',
   'Rotis & breads',
   'Dals & legumes',
@@ -99,6 +104,19 @@ const glass: PortionDef = { label: '1 glass', grams: 250 };
 const tbsp = (g: number): PortionDef => ({ label: '1 tbsp', grams: g });
 const tsp = (g: number): PortionDef => ({ label: '1 tsp', grams: g });
 const handful = (g: number): PortionDef => ({ label: '1 handful', grams: g });
+// USDA FoodData Central household weights (edible part).
+// Medium first: the amount step opens on a food's first portion.
+const BANANA: PortionDef[] = [
+  piece(118, '1 medium banana (7–8 in)'),
+  piece(101, '1 small banana (6–7 in)'),
+  piece(136, '1 large banana (8–9 in)'),
+  piece(81, '1 extra small banana (under 6 in)'),
+  piece(150, '1 cup sliced'),
+];
+const APPLE: PortionDef[] = [piece(182, '1 medium apple (3 in)'), piece(149, '1 small apple (2¾ in)'), piece(223, '1 large apple (3¼ in)'), piece(109, '1 cup slices')];
+const MANGO: PortionDef[] = [piece(165, '1 cup pieces'), piece(336, '1 large mango (flesh)'), katori];
+const GUAVA: PortionDef[] = [piece(55, '1 small guava'), piece(165, '1 cup pieces')];
+const GRAPES: PortionDef[] = [piece(49, '10 grapes'), piece(151, '1 cup')];
 
 export const INGREDIENTS: IngredientDef[] = [
   // Grains (dry)
@@ -175,20 +193,56 @@ export const INGREDIENTS: IngredientDef[] = [
   { ref: 'F013', code: 'ing-sweet-potato', name: 'Sweet potato (shakarkandi), raw', aliases: '', category: 'Vegetables', portions: [piece(130, '1 medium')] },
   { ref: 'D066', code: 'ing-pumpkin', name: 'Pumpkin (kaddu), raw', aliases: 'parangikai', category: 'Vegetables', portions: [] },
   { ref: 'J001', code: 'ing-mushroom', name: 'Mushroom, button, raw', aliases: '', category: 'Vegetables', portions: [] },
-  // Fruits
-  { ref: 'E012', code: 'ing-banana', name: 'Banana, ripe (robusta)', aliases: 'kela', category: 'Fruits', portions: [piece(100, '1 medium (peeled)')] },
-  { ref: 'E001', code: 'ing-apple', name: 'Apple', aliases: 'seb', category: 'Fruits', portions: [piece(150, '1 medium')] },
-  { ref: 'E047', code: 'ing-orange', name: 'Orange (pulp)', aliases: 'santra', category: 'Fruits', portions: [piece(130, '1 medium (peeled)')] },
-  { ref: 'E049', code: 'ing-papaya', name: 'Papaya, ripe', aliases: 'papita', category: 'Fruits', portions: [katori] },
-  { ref: 'E036', code: 'ing-mango', name: 'Mango, ripe (banganapalli)', aliases: 'aam', category: 'Fruits', portions: [katori] },
-  { ref: 'E028', code: 'ing-guava', name: 'Guava (white)', aliases: 'amrood peru', category: 'Fruits', portions: [piece(100, '1 medium')] },
-  { ref: 'E055', code: 'ing-pomegranate', name: 'Pomegranate seeds', aliases: 'anar', category: 'Fruits', portions: [katori] },
-  { ref: 'E065', code: 'ing-watermelon', name: 'Watermelon', aliases: 'tarbooz', category: 'Fruits', portions: [katori] },
-  { ref: 'E026', code: 'ing-grapes', name: 'Grapes, green, seedless', aliases: 'angoor', category: 'Fruits', portions: [katori] },
-  { ref: 'E053', code: 'ing-pineapple', name: 'Pineapple', aliases: 'ananas', category: 'Fruits', portions: [katori] },
-  { ref: 'E060', code: 'ing-chikoo', name: 'Sapota (chikoo)', aliases: 'chiku', category: 'Fruits', portions: [piece(80, '1 medium')] },
+  // Fruits (sizes: USDA household weights, edible part)
+  { ref: 'E012', code: 'ing-banana', name: 'Banana, ripe (robusta)', aliases: 'kela pazham arati', category: 'Fruits', portions: BANANA },
+  { ref: 'E010', code: 'ing-banana-small', name: 'Banana, small (poovan / elaichi)', aliases: 'yelakki elaichi kela rasthali poovan small banana', category: 'Fruits', portions: [BANANA[1], BANANA[3]] },
+  { ref: 'E011', code: 'ing-banana-red', name: 'Banana, red', aliases: 'lal kela chenkadali sevvazhai', category: 'Fruits', portions: BANANA },
+  { ref: 'E001', code: 'ing-apple', name: 'Apple', aliases: 'seb sev', category: 'Fruits', portions: APPLE },
+  { ref: 'E002', code: 'ing-apple-green', name: 'Apple, green', aliases: 'granny smith hara seb', category: 'Fruits', portions: APPLE },
+  { ref: 'E047', code: 'ing-orange', name: 'Orange (pulp)', aliases: 'santra kamala', category: 'Fruits', portions: [piece(131, '1 medium orange (2⅝ in)'), piece(96, '1 small orange (2⅜ in)'), piece(184, '1 large orange (3 in)'), piece(180, '1 cup segments')] },
+  { ref: 'E034', code: 'ing-mosambi', name: 'Mosambi (sweet lime), pulp', aliases: 'mausambi sweet lime sathukudi battayi', category: 'Fruits', portions: [katori] },
+  { ref: 'E056', code: 'ing-pomelo', name: 'Pomelo (chakotra)', aliases: 'pummelo bombay chakotra', category: 'Fruits', portions: [piece(190, '1 cup segments')] },
+  { ref: 'E049', code: 'ing-papaya', name: 'Papaya, ripe', aliases: 'papita pappali', category: 'Fruits', portions: [piece(145, '1 cup pieces'), katori] },
+  { ref: 'E036', code: 'ing-mango', name: 'Mango, ripe (banganapalli)', aliases: 'aam safeda', category: 'Fruits', portions: MANGO },
+  { ref: 'E039', code: 'ing-mango-kesar', name: 'Mango, ripe (kesar)', aliases: 'aam kesar', category: 'Fruits', portions: MANGO },
+  { ref: 'E042', code: 'ing-mango-totapuri', name: 'Mango, ripe (totapuri)', aliases: 'aam totapuri bangalora kilimooku', category: 'Fruits', portions: MANGO },
+  { ref: 'E028', code: 'ing-guava', name: 'Guava (white)', aliases: 'amrood peru jama koyya', category: 'Fruits', portions: GUAVA },
+  { ref: 'E029', code: 'ing-guava-pink', name: 'Guava (pink)', aliases: 'amrood peru pink', category: 'Fruits', portions: GUAVA },
+  { ref: 'E055', code: 'ing-pomegranate', name: 'Pomegranate seeds', aliases: 'anar dalimb', category: 'Fruits', portions: [piece(87, '½ cup seeds'), piece(282, 'Seeds of 1 pomegranate (4 in)'), katori] },
+  { ref: 'E065', code: 'ing-watermelon', name: 'Watermelon', aliases: 'tarbooz tarbuj kallangadi', category: 'Fruits', portions: [piece(152, '1 cup diced'), piece(286, '1 wedge (1/16 of a melon)'), katori] },
+  { ref: 'E045', code: 'ing-muskmelon', name: 'Muskmelon (kharbuja)', aliases: 'kharbooja cantaloupe melon', category: 'Fruits', portions: [piece(69, '1 medium wedge (⅛ of medium melon)'), piece(55, '1 small wedge (⅛ of small melon)'), piece(102, '1 large wedge (⅛ of large melon)'), piece(160, '1 cup cubes')] },
+  { ref: 'E026', code: 'ing-grapes', name: 'Grapes, green, seedless', aliases: 'angoor draksha', category: 'Fruits', portions: GRAPES },
+  { ref: 'E025', code: 'ing-grapes-black', name: 'Grapes, black, seedless', aliases: 'angoor kala draksha', category: 'Fruits', portions: GRAPES },
+  { ref: 'E053', code: 'ing-pineapple', name: 'Pineapple', aliases: 'ananas', category: 'Fruits', portions: [piece(84, '1 slice (3½ in)'), piece(56, '1 thin slice (3½ in)'), piece(166, '1 thick slice (4⅔ in)'), piece(165, '1 cup chunks')] },
+  { ref: 'E060', code: 'ing-chikoo', name: 'Sapota (chikoo)', aliases: 'chiku sapodilla', category: 'Fruits', portions: [piece(170, '1 large sapota'), piece(241, '1 cup pulp')] },
+  { ref: 'E016', code: 'ing-custard-apple', name: 'Custard apple (sitaphal)', aliases: 'sharifa sitafal seethapalam ata sugar apple', category: 'Fruits', portions: [piece(155, '1 custard apple (2⅞ in), pulp'), piece(250, '1 cup pulp')] },
+  { ref: 'E030', code: 'ing-jackfruit', name: 'Jackfruit, ripe (bulbs)', aliases: 'kathal phanas chakka pala halasina', category: 'Fruits', portions: [piece(151, '1 cup pieces')] },
+  { ref: 'E035', code: 'ing-litchi', name: 'Litchi', aliases: 'lychee lichi', category: 'Fruits', portions: [piece(10, '1 litchi'), piece(96, '10 litchis'), piece(190, '1 cup')] },
+  { ref: 'E013', code: 'ing-jamun', name: 'Jamun (black plum)', aliases: 'java plum kala jamun naval neredu', category: 'Fruits', portions: [piece(30, '10 jamuns'), piece(135, '1 cup')] },
+  { ref: 'E014', code: 'ing-cherries', name: 'Cherries, red', aliases: 'cherry', category: 'Fruits', portions: [piece(82, '10 cherries'), piece(154, '1 cup (pitted)')] },
+  { ref: 'E063', code: 'ing-strawberry', name: 'Strawberries', aliases: 'strawberry', category: 'Fruits', portions: [piece(12, '1 medium strawberry'), piece(7, '1 small strawberry'), piece(18, '1 large strawberry'), piece(144, '1 cup')] },
+  { ref: 'E051', code: 'ing-pear', name: 'Pear (nashpati)', aliases: 'naspati berikai', category: 'Fruits', portions: [piece(178, '1 medium pear'), piece(148, '1 small pear'), piece(230, '1 large pear')] },
+  { ref: 'E050', code: 'ing-peach', name: 'Peach', aliases: 'aadu aaru', category: 'Fruits', portions: [piece(150, '1 medium peach (2⅔ in)'), piece(130, '1 small peach (2½ in)'), piece(175, '1 large peach (2¾ in)')] },
+  { ref: 'E054', code: 'ing-plum', name: 'Plum (aloo bukhara)', aliases: 'alubukhara', category: 'Fruits', portions: [piece(66, '1 plum (2⅛ in)'), piece(165, '1 cup sliced')] },
+  { ref: 'E020', code: 'ing-fig', name: 'Fig (anjeer), fresh', aliases: 'anjir', category: 'Fruits', portions: [piece(50, '1 medium fig'), piece(40, '1 small fig'), piece(64, '1 large fig')] },
+  { ref: 'E062', code: 'ing-star-fruit', name: 'Star fruit (kamrakh)', aliases: 'carambola kamrak', category: 'Fruits', portions: [piece(91, '1 medium (3⅝ in)'), piece(70, '1 small (3⅛ in)'), piece(124, '1 large (4½ in)')] },
+  { ref: 'E007', code: 'ing-avocado', name: 'Avocado', aliases: 'butter fruit makhanphal', category: 'Fruits', portions: [piece(201, '1 avocado'), piece(150, '1 cup cubes')] },
+  { ref: 'usda:kiwi', code: 'ing-kiwi', name: 'Kiwi, green', aliases: 'kiwifruit', category: 'Fruits', portions: [piece(69, '1 kiwi (2 in)'), piece(180, '1 cup sliced')] },
+  { ref: 'E021', code: 'ing-amla', name: 'Amla (Indian gooseberry)', aliases: 'nellikai usirikaya amalaki aonla', category: 'Fruits', portions: [] },
+  { ref: 'E068', code: 'ing-ber', name: 'Ber (Indian jujube)', aliases: 'bor elanthai regi pandu jujube', category: 'Fruits', portions: [] },
+  { ref: 'E048', code: 'ing-ice-apple', name: 'Ice apple (nungu / tadgola)', aliases: 'tender palm fruit taati munjalu nungu', category: 'Fruits', portions: [] },
+  { ref: 'E008', code: 'ing-bael', name: 'Bael (bel) pulp', aliases: 'bel bilva stone apple', category: 'Fruits', portions: [] },
+  { ref: 'E067', code: 'ing-wood-apple', name: 'Wood apple (kaith)', aliases: 'kavath velampazham kaitha', category: 'Fruits', portions: [] },
   { ref: 'E018', code: 'ing-dates', name: 'Dates, dry (dark)', aliases: 'khajur', category: 'Fruits', portions: [piece(8, '1 date')] },
   { ref: 'E057', code: 'ing-raisins', name: 'Raisins, black', aliases: 'kishmish', category: 'Fruits', portions: [tbsp(10)] },
+  { ref: 'E058', code: 'ing-raisins-golden', name: 'Raisins, golden', aliases: 'kishmish manuka', category: 'Fruits', portions: [tbsp(10)] },
+  { ref: 'E005', code: 'ing-apricot-dried', name: 'Apricot, dried (khubani)', aliases: 'jardalu', category: 'Fruits', portions: [] },
+  // Bread, spreads and sandwich fillings
+  { ref: 'usda:bread_white', code: 'ing-bread-white', name: 'Bread, white (slice)', aliases: 'sandwich bread double roti', category: 'Rotis & breads', portions: [piece(29, '1 slice'), piece(20, '1 thin slice')] },
+  { ref: 'usda:bread_wholewheat', code: 'ing-bread-brown', name: 'Bread, whole wheat / brown (slice)', aliases: 'brown bread atta bread', category: 'Rotis & breads', portions: [piece(32, '1 slice')] },
+  { ref: 'usda:cheese_slice', code: 'ing-cheese-slice', name: 'Cheese slice (processed)', aliases: 'amul cheese slice processed cheese', category: 'Dairy & eggs', portions: [piece(21, '1 slice (¾ oz)'), piece(28, '1 thick slice (1 oz)')] },
+  { ref: 'usda:mayonnaise', code: 'ing-mayonnaise', name: 'Mayonnaise (with egg)', aliases: 'mayo', category: 'Oils & sugar', portions: [tbsp(14), piece(10, '1 sachet')] },
+  { ref: 'A008', code: 'ing-sweet-corn', name: 'Sweet corn kernels', aliases: 'bhutta makka american corn', category: 'Vegetables', portions: [{ label: '1/2 cup', grams: 70 }] },
   // Nuts & seeds
   { ref: 'H001', code: 'ing-almond', name: 'Almonds', aliases: 'badam', category: 'Nuts & seeds', portions: [piece(1.2, '1 almond'), handful(25)] },
   { ref: 'H005', code: 'ing-cashew', name: 'Cashew nuts', aliases: 'kaju', category: 'Nuts & seeds', portions: [piece(1.5, '1 cashew'), handful(25)] },
@@ -258,6 +312,23 @@ export const DISHES: DishDef[] = [
   { code: 'dish-bajra-roti', name: 'Bajra roti', aliases: 'bajre ki roti bhakri', category: 'Rotis & breads', recipe: [['A003', 40]], cooked_g: 55, portions: [piece(55, '1 roti')] },
   { code: 'dish-jowar-roti', name: 'Jowar roti (bhakri)', aliases: 'jolada rotti', category: 'Rotis & breads', recipe: [['A005', 40]], cooked_g: 55, portions: [piece(55, '1 roti')] },
   { code: 'dish-ragi-mudde', name: 'Ragi mudde', aliases: 'ragi ball kali', category: 'Rotis & breads', recipe: [['A010', 50]], cooked_g: 150, portions: [piece(150, '1 ball')] },
+  // Sandwiches (2 slices of bread unless named; grilled/toasted ones lose a little water)
+  { code: 'dish-butter-toast', name: 'Bread butter toast (2 slices)', aliases: 'butter toast bread butter', category: 'Sandwiches', recipe: [['usda:bread_white', 58], ['usda:butter', 10]], cooked_g: 64, portions: [piece(64, '2 slices'), piece(32, '1 slice')] },
+  { code: 'dish-veg-sandwich', name: 'Veg sandwich (cucumber, tomato, onion)', aliases: 'vegetable sandwich cold sandwich salad sandwich', category: 'Sandwiches', recipe: [['usda:bread_white', 58], ['usda:butter', 8], ['D043', 30], ['D076', 30], ['G017', 10]], cooked_g: 136, portions: [piece(136, '1 sandwich'), piece(68, '½ sandwich')] },
+  { code: 'dish-bombay-sandwich', name: 'Bombay sandwich (potato, beetroot, green chutney)', aliases: 'mumbai sandwich masala sandwich chutney sandwich', category: 'Sandwiches', recipe: [['usda:bread_white', 58], ['usda:butter', 8], ['F006', 40], ['F001', 20], ['D043', 25], ['D076', 25], ['G017', 10], ['G009', 5], ['G016', 3]], cooked_g: 194, portions: [piece(194, '1 sandwich'), piece(97, '½ sandwich')] },
+  { code: 'dish-veg-grilled-sandwich', name: 'Veg grilled sandwich', aliases: 'vegetable grilled sandwich toasted sandwich', category: 'Sandwiches', recipe: [['usda:bread_white', 58], ['usda:butter', 10], ['D043', 25], ['D076', 25], ['G017', 10], ['D033', 15], ['F006', 30]], cooked_g: 165, portions: [piece(165, '1 sandwich'), piece(82, '½ sandwich')] },
+  { code: 'dish-veg-cheese-grilled-sandwich', name: 'Veg cheese grilled sandwich', aliases: 'cheese grilled sandwich vegetable cheese toast', category: 'Sandwiches', recipe: [['usda:bread_white', 58], ['usda:butter', 10], ['usda:cheese_slice', 21], ['D043', 25], ['D076', 25], ['G017', 10], ['D033', 15]], cooked_g: 155, portions: [piece(155, '1 sandwich'), piece(78, '½ sandwich')] },
+  { code: 'dish-grilled-cheese-sandwich', name: 'Grilled cheese sandwich', aliases: 'cheese toast cheese sandwich', category: 'Sandwiches', recipe: [['usda:bread_white', 58], ['usda:butter', 10], ['usda:cheese_slice', 42]], cooked_g: 105, portions: [piece(105, '1 sandwich'), piece(52, '½ sandwich')] },
+  { code: 'dish-corn-cheese-sandwich', name: 'Corn & cheese sandwich', aliases: 'corn mayo sandwich sweet corn sandwich', category: 'Sandwiches', recipe: [['usda:bread_white', 58], ['usda:butter', 8], ['A008', 40], ['usda:mayonnaise', 15], ['usda:cheese_slice', 21]], cooked_g: 135, portions: [piece(135, '1 sandwich'), piece(68, '½ sandwich')] },
+  { code: 'dish-paneer-sandwich', name: 'Paneer sandwich (bhurji / tikka filling)', aliases: 'paneer tikka sandwich paneer grilled sandwich', category: 'Sandwiches', recipe: [['usda:bread_white', 58], ['usda:butter', 8], ['L003', 50], ['G017', 15], ['D076', 15], ['D033', 10], [OIL, 3]], cooked_g: 150, portions: [piece(150, '1 sandwich'), piece(75, '½ sandwich')] },
+  { code: 'dish-aloo-sandwich', name: 'Aloo masala toast sandwich', aliases: 'potato sandwich aloo toast masala toast', category: 'Sandwiches', recipe: [['usda:bread_white', 58], ['usda:butter', 10], ['F006', 60], ['G017', 10], [OIL, 3], ['G009', 3]], cooked_g: 135, portions: [piece(135, '1 sandwich'), piece(68, '½ sandwich')] },
+  { code: 'dish-brown-bread-veg-sandwich', name: 'Brown bread veg sandwich', aliases: 'whole wheat sandwich atta bread sandwich', category: 'Sandwiches', recipe: [['usda:bread_wholewheat', 64], ['usda:butter', 8], ['D043', 30], ['D076', 30], ['G017', 10], ['C025', 10]], cooked_g: 152, portions: [piece(152, '1 sandwich'), piece(76, '½ sandwich')] },
+  { code: 'dish-pb-sandwich', name: 'Peanut butter sandwich (brown bread)', aliases: 'pb sandwich peanut butter toast', category: 'Sandwiches', recipe: [['usda:bread_wholewheat', 64], ['usda:peanut_butter', 32]], cooked_g: 96, portions: [piece(96, '1 sandwich'), piece(48, '½ sandwich')] },
+  { code: 'dish-egg-sandwich', name: 'Egg sandwich (boiled egg, mayo)', aliases: 'egg mayo sandwich anda sandwich', category: 'Sandwiches', recipe: [['usda:bread_white', 58], ['usda:butter', 8], ['M004', 100], ['usda:mayonnaise', 10], ['G017', 10]], cooked_g: 186, portions: [piece(186, '1 sandwich'), piece(93, '½ sandwich')] },
+  { code: 'dish-bread-omelette', name: 'Bread omelette (2 eggs)', aliases: 'bread omlet anda bread', category: 'Sandwiches', recipe: [['usda:bread_white', 58], ['M001', 100], ['G017', 15], [OIL, 5], ['usda:butter', 5]], cooked_g: 170, portions: [piece(170, '1 bread omelette'), piece(85, '½ sandwich')] },
+  { code: 'dish-chicken-sandwich', name: 'Chicken mayo sandwich', aliases: 'chicken sandwich grilled chicken sandwich', category: 'Sandwiches', recipe: [['usda:bread_white', 58], ['usda:mayonnaise', 15], ['N003', 80], ['C025', 10], ['D076', 20]], cooked_g: 163, portions: [piece(163, '1 sandwich'), piece(82, '½ sandwich')] },
+  { code: 'dish-club-sandwich', name: 'Chicken club sandwich (3 slices)', aliases: 'club sandwich', category: 'Sandwiches', recipe: [['usda:bread_white', 87], ['usda:butter', 10], ['usda:mayonnaise', 15], ['N003', 60], ['M004', 50], ['usda:cheese_slice', 21], ['C025', 10], ['D076', 30], ['D043', 20]], cooked_g: 288, portions: [piece(288, '1 club sandwich (4 pieces)'), piece(72, '1 piece')] },
+  { code: 'dish-veg-club-sandwich', name: 'Veg club sandwich (3 slices)', aliases: 'vegetable club sandwich', category: 'Sandwiches', recipe: [['usda:bread_white', 87], ['usda:butter', 10], ['usda:mayonnaise', 15], ['usda:cheese_slice', 21], ['F006', 40], ['C025', 10], ['D076', 30], ['D043', 30], ['D033', 15]], cooked_g: 250, portions: [piece(250, '1 club sandwich (4 pieces)'), piece(63, '1 piece')] },
   // Dals
   { code: 'dish-toor-dal', name: 'Toor dal tadka', aliases: 'arhar dal fry tuvar', category: 'Dals & legumes', recipe: [['B021', 50], ['G017', 10], ['D076', 20], [OIL, 5]], cooked_g: 250, portions: [katori] },
   { code: 'dish-moong-dal', name: 'Moong dal', aliases: 'yellow dal', category: 'Dals & legumes', recipe: [['B010', 50], ['D076', 20], [OIL, 5]], cooked_g: 250, portions: [katori] },
