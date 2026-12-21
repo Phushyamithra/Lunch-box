@@ -1,4 +1,4 @@
-import { Box, Button, Chip, LinearProgress, Stack, Table, TableBody, TableCell, TableHead, TableRow, ToggleButton, ToggleButtonGroup, Typography, useTheme } from '@mui/material';
+import { Box, Button, Checkbox, Chip, Divider, FormControlLabel, LinearProgress, Stack, Table, TableBody, TableCell, TableHead, TableRow, TextField, ToggleButton, ToggleButtonGroup, Typography, useTheme } from '@mui/material';
 import dayjs from 'dayjs';
 import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -8,14 +8,17 @@ import { budgetMonth, addMonths } from './engine';
 import { useFinance } from './FinanceContext';
 import { formatINR, VOUCHER_METHOD } from './model';
 import { cardTrends, categoryTrends, goalReport, monthlyCsv, monthlyRows, transactionsCsv } from './reports';
+import { analysisExport, columnSignature } from './analysisExport';
+import { csvZip, tablesToXlsx } from '../lib/xlsxWrite';
+import { useSnackbar } from '../layout/Snackbar';
 
 const mon = (m: string, f = 'MMM YY') => dayjs(`${m}-01`).format(f);
 const k = (p: number) => {
   const r = p / 100;
   return Math.abs(r) >= 1000 ? `${Math.round(r / 1000)}k` : String(Math.round(r));
 };
-function download(name: string, body: string) {
-  const url = URL.createObjectURL(new Blob([body], { type: 'text/csv;charset=utf-8' }));
+function download(name: string, body: string | Uint8Array, type = 'text/csv;charset=utf-8') {
+  const url = URL.createObjectURL(new Blob([body as BlobPart], { type }));
   const a = Object.assign(document.createElement('a'), { href: url, download: name });
   document.body.append(a);
   a.click();
@@ -37,7 +40,26 @@ export default function ReportsPage() {
   const cats = useMemo(() => (doc ? categoryTrends(doc, months) : []), [doc, months.join()]); // eslint-disable-line react-hooks/exhaustive-deps
   const cards = useMemo(() => (doc ? cardTrends(doc, months) : []), [doc, months.join()]); // eslint-disable-line react-hooks/exhaustive-deps
   const goals = useMemo(() => (doc ? goalReport(doc, today) : null), [doc, today]);
+  const toast = useSnackbar();
+  const [asOf, setAsOf] = useState(today);
+  const [withDeleted, setWithDeleted] = useState(false);
   if (!doc || !goals) return null;
+
+  /** The 11-tab analysis export, as one workbook or a zip of CSVs. */
+  const exportAnalysis = (kind: 'xlsx' | 'zip') => {
+    const key = 'tracker.finance.analysisColumns';
+    let lastColumns: string[] | null = null;
+    try {
+      lastColumns = JSON.parse(localStorage.getItem(key) ?? 'null');
+    } catch {
+      lastColumns = null;
+    }
+    const r = analysisExport(doc, { asOf, includeDeleted: withDeleted, lastColumns, exportedAt: dayjs().format(), timezone: (Intl.DateTimeFormat().resolvedOptions().timeZone || 'Asia/Kolkata').replace('Asia/Calcutta', 'Asia/Kolkata') });
+    if (kind === 'xlsx') download(`tracker-finance-analysis-${asOf}.xlsx`, tablesToXlsx(r.tables), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    else download(`tracker-finance-analysis-${asOf}.zip`, csvZip(r.tables), 'application/zip');
+    localStorage.setItem(key, JSON.stringify(columnSignature()));
+    toast(`Exported 11 tabs${r.duplicateFlags ? ` · ${r.duplicateFlags} possible double-count${r.duplicateFlags > 1 ? 's' : ''} flagged` : ''}`);
+  };
 
   const actualRows = rows.filter((r) => r.kind === 'actual');
   const saved = actualRows.reduce((a, r) => a + r.savings, 0);
@@ -223,6 +245,26 @@ export default function ReportsPage() {
             Monthly summary (.csv)
           </Button>
           <Button onClick={() => navigate('/finance/settings')}>Backup (.json)</Button>
+        </Stack>
+        <Divider sx={{ my: 2 }} />
+        <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>
+          🧮 Analysis export
+        </Typography>
+        <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5 }}>
+          Everything as of one day, in 11 tabs: transactions, money in and out, balances, card cycles, fixed and yearly costs, budget vs actual, month summaries, a day-by-day pulse for this month, pending items, goals and a check sheet. Amounts in
+          rupees, dates as YYYY-MM-DD.
+        </Typography>
+        <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5} alignItems={{ sm: 'center' }}>
+          <TextField type="date" size="small" label="As of" value={asOf} onChange={(e) => setAsOf(e.target.value || today)} inputProps={{ max: today, min: `${doc.settings.startMonth}-01` }} InputLabelProps={{ shrink: true }} sx={{ minWidth: 160 }} />
+          <FormControlLabel control={<Checkbox size="small" checked={withDeleted} onChange={(e) => setWithDeleted(e.target.checked)} />} label="Include deleted transactions" />
+        </Stack>
+        <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1} sx={{ mt: 1.5 }}>
+          <Button variant="contained" onClick={() => exportAnalysis('xlsx')}>
+            Excel workbook (.xlsx)
+          </Button>
+          <Button variant="outlined" onClick={() => exportAnalysis('zip')}>
+            CSVs (.zip)
+          </Button>
         </Stack>
       </Card>
     </Stack>
