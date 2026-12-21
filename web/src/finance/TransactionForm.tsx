@@ -1,13 +1,15 @@
-import { Alert, Box, Button, Checkbox, Chip, Dialog, DialogActions, DialogContent, DialogTitle, FormControlLabel, Stack, Switch, TextField, Typography } from '@mui/material';
+import { Alert, Autocomplete, Box, Button, Checkbox, Chip, Collapse, Dialog, DialogActions, DialogContent, DialogTitle, FormControlLabel, Stack, Switch, TextField, Typography } from '@mui/material';
 import dayjs from 'dayjs';
-import { useState, type Dispatch, type SetStateAction } from 'react';
+import { useMemo, useState, type Dispatch, type SetStateAction } from 'react';
 import { useSnackbar } from '../layout/Snackbar';
 import { useFinance } from './FinanceContext';
 import { RefundDialog } from './RefundDialog';
 import { refundState } from './refunds';
 import type { RunningLine } from './balance';
 import { voucherState } from './extras';
-import { formatINR, newTransaction, VOUCHER_METHOD, validateTransaction, type Paise, type Transaction, type TransactionInput } from './model';
+import { cleanDetails, DETAIL_KEYS, formatINR, newTransaction, VOUCHER_METHOD, validateTransaction, type Paise, type Transaction, type TransactionInput } from './model';
+import { reimbursementState, usedValues } from './details';
+import { ReimburseDialog } from './ReimburseDialog';
 import { AmountField } from './ui';
 
 const KEY = 'YYYY-MM-DD';
@@ -25,6 +27,62 @@ function ChipPicker({ label, options, value, onChange }: { label: string; option
           <Chip key={o} label={o} role="radio" aria-checked={value === o} color={value === o ? 'primary' : 'default'} variant={value === o ? 'filled' : 'outlined'} onClick={() => onChange(o)} sx={{ minHeight: 36 }} />
         ))}
       </Stack>
+    </Box>
+  );
+}
+
+type TextDetail = 'merchant' | 'tag' | 'eventTag' | 'onBehalfOf' | 'reimbursableFrom';
+
+/** A text detail with suggestions from what you've typed before. */
+function DetailField({ k, label, placeholder, value, onChange }: { k: TextDetail; label: string; placeholder: string; value: DraftTx; onChange: Dispatch<SetStateAction<DraftTx>> }) {
+  const { doc } = useFinance();
+  const options = useMemo(() => (doc ? usedValues(doc, k) : []), [doc, k]);
+  return (
+    <Autocomplete
+      freeSolo
+      fullWidth
+      sx={{ flex: 1, minWidth: 0 }}
+      options={options}
+      value={value[k] ?? ''}
+      inputValue={value[k] ?? ''}
+      onInputChange={(_, v) => onChange((d) => ({ ...d, [k]: v }))}
+      renderInput={(params) => <TextField {...params} size="small" label={label} placeholder={placeholder} inputProps={{ ...params.inputProps, maxLength: 80 }} />}
+    />
+  );
+}
+
+const hasDetails = (v: DraftTx) => DETAIL_KEYS.some((k) => !!v[k]);
+
+/** Optional details: shop, tags, paid for someone, reimbursable, cashback amounts. */
+function DetailFields({ value, onChange }: { value: DraftTx; onChange: Dispatch<SetStateAction<DraftTx>> }) {
+  const [open, setOpen] = useState(() => hasDetails(value));
+  const n = DETAIL_KEYS.filter((k) => !!value[k]).length;
+  return (
+    <Box>
+      <Button size="small" onClick={() => setOpen((o) => !o)} aria-expanded={open} sx={{ px: 0.5 }}>
+        {open ? '▾' : '▸'} More details{n && !open ? ` (${n})` : ''}
+      </Button>
+      <Collapse in={open} unmountOnExit>
+        <Stack spacing={1.5} sx={{ pt: 1 }}>
+          <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1}>
+            <DetailField k="merchant" label="Shop or service" placeholder="DMart, Swiggy…" value={value} onChange={onChange} />
+            <DetailField k="tag" label="Tag" placeholder="vegetables, snacks…" value={value} onChange={onChange} />
+          </Stack>
+          <DetailField k="eventTag" label="Trip or occasion" placeholder="Goa trip, Diwali…" value={value} onChange={onChange} />
+          <DetailField k="onBehalfOf" label="Paid for someone else (their name)" placeholder="Leave empty if it’s yours" value={value} onChange={onChange} />
+          <FormControlLabel
+            control={<Switch size="small" checked={!!value.reimbursable} onChange={(e) => onChange((v) => ({ ...v, reimbursable: e.target.checked }))} />}
+            label={<Typography variant="body2">💼 Someone will pay this back</Typography>}
+          />
+          {value.reimbursable && <DetailField k="reimbursableFrom" label="Who pays it back" placeholder="Office, Asha…" value={value} onChange={onChange} />}
+          {value.cashbackCheck && (
+            <Stack direction="row" spacing={1}>
+              <AmountField label="Cashback expected" value={value.cashbackExpected ?? null} onChange={(a) => onChange((v) => ({ ...v, cashbackExpected: a ?? null }))} />
+              <AmountField label="Cashback received" value={value.cashbackReceived ?? null} onChange={(a) => onChange((v) => ({ ...v, cashbackReceived: a ?? null }))} />
+            </Stack>
+          )}
+        </Stack>
+      </Collapse>
     </Box>
   );
 }
@@ -54,6 +112,7 @@ export function TransactionFields({ value, onChange, autoFocus }: { value: Draft
           />
         </Stack>
       )}
+      <DetailFields value={value} onChange={onChange} />
     </Stack>
   );
 }
@@ -66,7 +125,7 @@ export function QuickAdd() {
   const toast = useSnackbar();
   const [form, setForm] = useState(blankInput());
   const [key, setKey] = useState(0);
-  const input = { ...form, amount: form.amount ?? 0 };
+  const input = { ...form, ...cleanDetails(form), amount: form.amount ?? 0 };
   const error = form.amount === null ? null : validateTransaction(input, doc!.settings);
   const add = async () => {
     const t = newTransaction(input);
@@ -74,8 +133,8 @@ export function QuickAdd() {
     toast(`Added ${formatINR(t.amount)} · ${t.category}`, {
       action: { label: 'Undo', run: () => void update((d) => ({ ...d, transactions: d.transactions.map((x) => (x.id === t.id ? { ...x, deletedAt: new Date().toISOString(), updatedAt: new Date().toISOString() } : x)) })) },
     });
-    // Keep category, method and date: the next entry is often similar.
-    setForm((f) => ({ ...f, amount: null, note: null, oneOff: false, cashbackCheck: false }));
+    // Keep category, method, date and the trip: the next entry is often similar.
+    setForm((f) => ({ ...f, amount: null, note: null, oneOff: false, cashbackCheck: false, merchant: null, tag: null, onBehalfOf: null, reimbursable: false, reimbursableFrom: null, cashbackExpected: null, cashbackReceived: null }));
     setKey((k) => k + 1);
   };
   return (
@@ -107,12 +166,15 @@ export function EditTransactionDialog({ tx, onClose }: { tx: Transaction; onClos
   const { doc, update } = useFinance();
   const toast = useSnackbar();
   const [refunding, setRefunding] = useState(false);
-  const [form, setForm] = useState<DraftTx>({ date: tx.date, amount: tx.amount, category: tx.category, method: tx.method, note: tx.note, oneOff: tx.oneOff, cashbackCheck: tx.cashbackCheck });
-  const input = { ...form, amount: form.amount ?? 0 };
+  const [claiming, setClaiming] = useState(false);
+  const [form, setForm] = useState<DraftTx>({ date: tx.date, amount: tx.amount, category: tx.category, method: tx.method, note: tx.note, oneOff: tx.oneOff, cashbackCheck: tx.cashbackCheck, ...cleanDetails(tx) });
+  const input = { ...form, ...cleanDetails(form), amount: form.amount ?? 0 };
   const error = validateTransaction(input, doc!.settings);
   const stamp = () => new Date().toISOString();
   const save = async () => {
-    await update((d) => ({ ...d, transactions: d.transactions.map((x) => (x.id === tx.id ? { ...x, ...input, note: input.note?.trim() || null, updatedAt: stamp() } : x)) }));
+    // Entering the cashback that came also ticks off the "check cashback" reminder.
+    const verified = input.cashbackReceived ? { cashbackVerified: true } : {};
+    await update((d) => ({ ...d, transactions: d.transactions.map((x) => (x.id === tx.id ? { ...x, ...input, ...verified, note: input.note?.trim() || null, updatedAt: stamp() } : x)) }));
     toast('Saved');
     onClose();
   };
@@ -136,15 +198,21 @@ export function EditTransactionDialog({ tx, onClose }: { tx: Transaction; onClos
         <Button color="error" onClick={() => void remove()}>
           Delete
         </Button>
-        <Button onClick={() => setRefunding(true)} sx={{ mr: 'auto', whiteSpace: 'nowrap' }}>
+        <Button onClick={() => setRefunding(true)} sx={{ mr: tx.reimbursable ? 0 : 'auto', whiteSpace: 'nowrap' }}>
           ↩️ Refund
         </Button>
+        {tx.reimbursable && (
+          <Button onClick={() => setClaiming(true)} sx={{ mr: 'auto', whiteSpace: 'nowrap' }}>
+            💼 Claim
+          </Button>
+        )}
         <Button onClick={onClose}>Cancel</Button>
         <Button variant="contained" disabled={!!error} onClick={() => void save()}>
           Save
         </Button>
       </DialogActions>
       {refunding && <RefundDialog tx={tx} onClose={() => setRefunding(false)} onSaved={onClose} />}
+      {claiming && <ReimburseDialog tx={tx} onClose={() => setClaiming(false)} onSaved={onClose} />}
     </Dialog>
   );
 }
@@ -186,6 +254,7 @@ export function BalancesNow({ balance, cards }: { balance: Paise; cards: { metho
 export function TransactionRow({ tx, onOpen, selected, running }: { tx: Transaction; onOpen: () => void; selected?: boolean; running?: RunningLine[] }) {
   const { doc } = useFinance();
   const refund = doc ? refundState(doc, tx) : null;
+  const claim = doc && tx.reimbursable ? reimbursementState(doc, tx) : null;
   return (
     <Box
       component="button"
@@ -198,7 +267,10 @@ export function TransactionRow({ tx, onOpen, selected, running }: { tx: Transact
         <Typography sx={{ fontWeight: 600 }}>{tx.category}</Typography>
         <Typography variant="body2" color="text.secondary" noWrap>
           {dayjs(tx.date).format('ddd D MMM')} · {tx.method}
+          {tx.merchant ? ` · ${tx.merchant}` : ''}
           {tx.oneOff ? ' · one-off' : ''}
+          {tx.onBehalfOf ? ` · for ${tx.onBehalfOf}` : ''}
+          {tx.eventTag ? ` · ${tx.eventTag}` : ''}
           {tx.note ? ` · ${tx.note}` : ''}
         </Typography>
       </Box>
@@ -207,6 +279,11 @@ export function TransactionRow({ tx, onOpen, selected, running }: { tx: Transact
         {refund && refund.received > 0 && (
           <Typography variant="caption" color="success.main" component="div" sx={{ fontWeight: 600, whiteSpace: 'nowrap' }}>
             ↩️ {refund.full ? 'Refunded' : `${formatINR(refund.received)} refunded`}
+          </Typography>
+        )}
+        {claim && (
+          <Typography variant="caption" color={claim.status === 'received' ? 'success.main' : 'warning.main'} component="div" sx={{ fontWeight: 600, whiteSpace: 'nowrap' }}>
+            💼 {claim.status === 'received' ? 'Paid back' : claim.status === 'partly_received' ? `${formatINR(claim.received)} paid back` : claim.status === 'claimed' ? `${formatINR(claim.claimed)} claimed` : 'To claim'}
           </Typography>
         )}
         {refund && refund.pending > 0 && (

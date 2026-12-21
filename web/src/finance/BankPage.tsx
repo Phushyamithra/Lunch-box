@@ -6,6 +6,7 @@ import { useSnackbar } from '../layout/Snackbar';
 import { cardStatus, savingsState } from './engine';
 import { useFinance } from './FinanceContext';
 import { formatINR, type BalanceCheck, type Paise } from './model';
+import { movedToSavings } from './details';
 import { compareBalance, reconcile, type Verdict } from './projection';
 import { SalaryDayCard } from './PlannerCards';
 import { AmountField } from './ui';
@@ -109,7 +110,8 @@ export default function BankPage() {
 
   const ctx = useMemo(() => {
     if (!doc) return null;
-    const pot = savingsState(doc, today).actualTotal;
+    // Savings already moved out of this account aren't in it any more.
+    const pot = Math.max(0, savingsState(doc, today).actualTotal - movedToSavings(doc, today));
     const owed = doc.settings.cards.reduce((a, c) => a + cardStatus(doc, c, today).outstanding, 0);
     return { pot, owed, now: reconcile(doc, today, { savingsPot: pot, cardsOwed: owed }) };
   }, [doc, today]);
@@ -168,7 +170,7 @@ export default function BankPage() {
       <Card title="🧩 What that money is for">
         <Stack spacing={0.75}>
           {[
-            ['Savings so far (actual)', now.earmarks.savings],
+            ['Savings kept in this account (actual)', now.earmarks.savings],
             ['Card bills owed', now.earmarks.cards],
             ['Committed costs still to pay this month', now.earmarks.committed],
           ].map(([label, v]) => (

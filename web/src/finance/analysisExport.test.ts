@@ -145,3 +145,57 @@ describe('double-count flags', () => {
     expect(flagged).toEqual(['2027-01']);
   });
 });
+
+describe('purchase details', () => {
+  const withDetails = () => {
+    const d = doc();
+    d.transactions.push(
+      tx('cab', '2026-12-15', 900, 'Travel', 'UPI', { merchant: 'Uber', tag: 'cab', eventTag: 'Client visit', reimbursable: true, reimbursableFrom: 'Office' }),
+      tx('gift', '2026-12-16', 500, 'Wants', 'UPI', { onBehalfOf: 'Asha' }),
+      tx('phone', '2026-12-09', 2000, 'Wants', 'HDFC', { cashbackCheck: true, cashbackExpected: rupees(100) }),
+    );
+    d.events.push(
+      ev('claim1', { kind: 'reimbursement', amount: rupees(400), reimburses: 'cab', settledOn: '2026-12-18', date: '2026-12-17' }),
+      ev('save1', { kind: 'expense', amount: rupees(5000), toSavings: true, settledOn: '2026-12-02', date: '2026-12-02', description: 'To savings: FD' }),
+    );
+    return d;
+  };
+
+  it('fills the detail columns and links reimbursements', () => {
+    const { tables } = analysisExport(withDetails(), opts);
+    const t = tab(tables, 'Transactions');
+    const cab = t.rows.find((r) => r[0] === 'cab') as Cell[];
+    expect(['merchant', 'subcategory_tag', 'event_tag', 'reimbursable', 'reimbursable_from', 'reimbursement_status'].map((c) => col(t, cab, c))).toEqual(['Uber', 'cab', 'Client visit', true, 'Office', 'partly_received']);
+    expect(inr(col(t, cab, 'reimbursed_amount'))).toBe(400);
+    const phone = t.rows.find((r) => r[0] === 'phone') as Cell[];
+    expect(inr(col(t, phone, 'cashback_expected'))).toBe(100);
+    expect(col(t, phone, 'cashback_received')).toBe(null);
+    const save = t.rows.find((r) => r[0] === 'save1') as Cell[];
+    expect([col(t, save, 'direction'), col(t, save, 'category'), col(t, save, 'counts_toward_budget')]).toEqual(['transfer', 'Savings', false]);
+    const c = tab(tables, 'Cash_Events');
+    const claim = c.rows.find((r) => r[0] === 'claim1') as Cell[];
+    expect([col(c, claim, 'kind'), col(c, claim, 'linked_txn_id')]).toEqual(['reimbursement', 'cab']);
+    expect(col(c, c.rows.find((r) => r[0] === 'save1') as Cell[], 'kind')).toBe('transfer_out');
+  });
+
+  it('keeps savings transfers and spending for others out of own spend', () => {
+    const plain = tab(analysisExport(doc(), opts).tables, 'Month_Summary');
+    const m = tab(analysisExport(withDetails(), opts).tables, 'Month_Summary');
+    const dec = (t: Table) => t.rows.find((r) => r[0] === '2026-12') as Cell[];
+    expect(inr(col(m, dec(m), 'transfers_to_savings'))).toBe(5000);
+    expect(inr(col(m, dec(m), 'spend_on_behalf_of_others'))).toBe(500);
+    // Own spend grows only by the cab (900) and the phone (2000): not the gift for Asha, not the FD.
+    expect(inr(col(m, dec(m), 'own_net_spend')) - inr(col(plain, dec(plain), 'own_net_spend'))).toBe(2900);
+    // Moving money to savings doesn't lower what the month saved: only the purchases do (Wants was already
+    // counted at its ₹1,000 budget, so it grows by 2,100) and the ₹400 paid back offsets some.
+    expect(inr(col(m, dec(m), 'actual_saved_accrual')) - inr(col(plain, dec(plain), 'actual_saved_accrual'))).toBe(400 - 900 - 2100);
+  });
+
+  it('lists what is still to claim and expected cashback as pending', () => {
+    const p = tab(analysisExport(withDetails(), opts).tables, 'Pending_Items');
+    const claim = p.rows.find((r) => r[0] === 'claim-cab') as Cell[];
+    expect([col(p, claim, 'type'), inr(col(p, claim, 'amount')), col(p, claim, 'from_whom')]).toEqual(['reimbursement', 500, 'Office']);
+    const cb = p.rows.find((r) => r[0] === 'cbx-phone') as Cell[];
+    expect([col(p, cb, 'type'), inr(col(p, cb, 'amount'))]).toEqual(['cashback', 100]);
+  });
+});

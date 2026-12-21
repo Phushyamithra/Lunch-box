@@ -59,7 +59,26 @@ export interface Transaction extends Stamped {
   cashbackCheck?: boolean;
   /** Cashback checked (the reminder is done). */
   cashbackVerified?: boolean;
+  /** Shop or service (e.g. "DMart", "Swiggy"). */
+  merchant?: string | null;
+  /** A finer label inside the category (e.g. "vegetables"). */
+  tag?: string | null;
+  /** A trip or occasion it belongs to (e.g. "Goa trip"). */
+  eventTag?: string | null;
+  /** Paid for someone else (their name): not your own spending in the analysis export. */
+  onBehalfOf?: string | null;
+  /** Someone (office, friend) will pay it back; reimbursements link back with `reimburses`. */
+  reimbursable?: boolean;
+  /** Who pays it back. */
+  reimbursableFrom?: string | null;
+  /** Cashback you expect on this purchase, and what actually came. */
+  cashbackExpected?: Paise | null;
+  cashbackReceived?: Paise | null;
 }
+
+/** The optional details on a purchase (all can be empty). */
+export const DETAIL_KEYS = ['merchant', 'tag', 'eventTag', 'onBehalfOf', 'reimbursable', 'reimbursableFrom', 'cashbackExpected', 'cashbackReceived'] as const;
+export type TransactionDetails = Pick<Transaction, (typeof DETAIL_KEYS)[number]>;
 
 export interface Card {
   id: string;
@@ -309,6 +328,10 @@ export interface MoneyEvent extends Stamped {
   cardBill?: string | null;
   /** A refund of a logged purchase: that transaction's id. It takes the spend back out of the purchase's category. */
   refundOf?: string | null;
+  /** A reimbursement (kind 'reimbursement') for a logged purchase: that transaction's id. */
+  reimburses?: string | null;
+  /** Money moved from the bank to savings (kind 'expense'): it leaves the bank but is saving, never spending. */
+  toSavings?: boolean;
 }
 
 /** A salary that actually arrived (overrides the planned amount and date for that month). */
@@ -431,6 +454,29 @@ export interface TransactionInput {
   note: string | null;
   oneOff?: boolean;
   cashbackCheck?: boolean;
+  merchant?: string | null;
+  tag?: string | null;
+  eventTag?: string | null;
+  onBehalfOf?: string | null;
+  reimbursable?: boolean;
+  reimbursableFrom?: string | null;
+  cashbackExpected?: Paise | null;
+  cashbackReceived?: Paise | null;
+}
+
+/** Details tidied for saving: trimmed text, empty → null, "who pays back" only when reimbursable. */
+export function cleanDetails(t: Partial<TransactionDetails>): TransactionDetails {
+  const text = (v: string | null | undefined) => v?.trim() || null;
+  return {
+    merchant: text(t.merchant),
+    tag: text(t.tag),
+    eventTag: text(t.eventTag),
+    onBehalfOf: text(t.onBehalfOf),
+    reimbursable: !!t.reimbursable,
+    reimbursableFrom: t.reimbursable ? text(t.reimbursableFrom) : null,
+    cashbackExpected: t.cashbackExpected || null,
+    cashbackReceived: t.cashbackReceived || null,
+  };
 }
 
 const isDay = (s: string) => /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(Date.parse(`${s}T00:00:00Z`)) && new Date(`${s}T00:00:00Z`).toISOString().slice(0, 10) === s;
@@ -442,11 +488,16 @@ export function validateTransaction(t: TransactionInput, s: Pick<FinanceSettings
   if (!s.categories.includes(t.category)) return 'Pick a category.';
   if (!s.methods.includes(t.method)) return 'Pick how you paid.';
   if (t.note && t.note.length > 200) return 'Keep the note under 200 characters.';
+  for (const [k, label] of [['merchant', 'shop'], ['tag', 'tag'], ['eventTag', 'trip or occasion'], ['onBehalfOf', 'name'], ['reimbursableFrom', 'who pays it back']] as const) {
+    if ((t[k]?.length ?? 0) > 80) return `Keep the ${label} under 80 characters.`;
+  }
+  for (const v of [t.cashbackExpected, t.cashbackReceived]) if (v != null && !(Number.isInteger(v) && v >= 0)) return 'Check the cashback amount.';
+  if (t.cashbackExpected && t.amount && t.cashbackExpected > t.amount) return 'Cashback can’t be more than what you paid.';
   return null;
 }
 
 export function newTransaction(t: TransactionInput, now = new Date().toISOString()): Transaction {
-  return { ...t, note: t.note?.trim() || null, id: id(), createdAt: now, updatedAt: now, deletedAt: null };
+  return { ...t, ...cleanDetails(t), note: t.note?.trim() || null, id: id(), createdAt: now, updatedAt: now, deletedAt: null };
 }
 
 export function validateSettings(s: FinanceSettings): string | null {

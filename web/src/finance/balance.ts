@@ -17,6 +17,8 @@ export interface BalanceEntry {
   source: 'salary' | 'event' | 'transaction';
   /** A card bill paid from the bank (that card's method). */
   cardBill?: string;
+  /** Money moved to savings. */
+  toSavings?: boolean;
   /** Money back to (or charged on) a card, not the bank: that card's method. */
   card?: string;
   /** Sorts entries on the same day: newest last. */
@@ -40,7 +42,7 @@ export function balanceEntries(doc: FinanceDoc, today: string): BalanceEntry[] {
   }
   for (const e of doc.events ?? []) {
     if (e.deletedAt || e.status !== 'settled' || e.account !== 'bank' || !e.settledOn || e.settledOn > today) continue;
-    out.push({ id: e.id, date: e.settledOn, amount: inflow(e.kind) ? e.amount : -e.amount, label: e.description, note: null, source: 'event', stamp: e.updatedAt, cardBill: e.cardBill ?? undefined });
+    out.push({ id: e.id, date: e.settledOn, amount: inflow(e.kind) ? e.amount : -e.amount, label: e.description, note: null, source: 'event', stamp: e.updatedAt, cardBill: e.cardBill ?? undefined, toSavings: e.toSavings || undefined });
   }
   const cards = new Set(doc.settings.cards.map((c) => c.method));
   for (const t of doc.transactions) {

@@ -5,11 +5,12 @@
  * derived fields. Amounts go out as rupees with two decimals, dates as ISO
  * text. Deleted rows are left out unless asked for (Transactions only).
  *
- * Fields the app doesn't record yet (merchant, tags, on-behalf-of,
- * reimbursable, transfers to savings, card bill due day when unset…) are
- * empty or zero; nothing is guessed.
+ * Details are filled when you've entered them on a purchase (shop, tags,
+ * paid for someone, reimbursable, cashback); otherwise they're empty.
+ * Nothing is guessed.
  */
 import { balanceEntries } from './balance';
+import { movedToSavings, reimbursementState } from './details';
 import { addMonths, allocate, budgetMonth, cardCycles, cardStatus, commitmentsFor, cycleRange, dueDateAfter, monthOf, monthSummary, plannedSavings, savingsState, type MonthSummary } from './engine';
 import { eventsOf, incomesOf, isInflow, pendingCash, receivedBonus, reliableIncome, voucherState } from './extras';
 import { EVENT_KINDS, planFor, salaryDate, VOUCHER_METHOD, type Card, type FinanceDoc, type MoneyEvent, type Paise, type Transaction } from './model';
@@ -244,10 +245,13 @@ function transactionsTab(doc: FinanceDoc, includeDeleted: boolean, itemOfTx: Map
     const cashOut = voucher ? null : card && cycle ? dueFor(card, cycle.end) : t.date;
     const accrual = budgetMonth(doc, t.date);
     const line = lineOf(doc, accrual, t.category);
+    const got = reimbursementState(doc, t);
+    // Reimbursement fields: for purchases marked reimbursable, or that got a reimbursement anyway.
+    const claim = t.reimbursable || got.received + got.claimed > 0 ? got : null;
     rows.push({
       sort: `${t.date}|${t.createdAt}`,
       cells: [
-        t.id, t.date, cashOut, accrual, cashOut ? budgetMonth(doc, cashOut) : null, P(t.amount), 'expense', t.category, null, line.kind === 'budget' ? 'want' : 'need', t.method, accountOf(doc, t.method), card && cycle ? `${card.method}-${cycle.end}` : null, null, t.note, !!t.oneOff, null, itemOfTx.get(t.id) ?? null, !voucher && !t.deletedAt, voucher ? null : line.name, null, null, null, null, null, null, !!t.cashbackCheck, t.cashbackCheck ? !!t.cashbackVerified : null, P(voucher ? t.amount : 0), t.createdAt, t.updatedAt, t.deletedAt ?? null,
+        t.id, t.date, cashOut, accrual, cashOut ? budgetMonth(doc, cashOut) : null, P(t.amount), 'expense', t.category, t.tag ?? null, line.kind === 'budget' ? 'want' : 'need', t.method, accountOf(doc, t.method), card && cycle ? `${card.method}-${cycle.end}` : null, t.merchant ?? null, t.note, !!t.oneOff, t.eventTag ?? null, itemOfTx.get(t.id) ?? null, !voucher && !t.deletedAt, voucher ? null : line.name, t.onBehalfOf ?? null, !!t.reimbursable, t.reimbursableFrom ?? null, claim ? P(claim.received) : null, claim ? claim.status : null, null, t.cashbackExpected ? P(t.cashbackExpected) : null, t.cashbackReceived ? P(t.cashbackReceived) : null, P(voucher ? t.amount : 0), t.createdAt, t.updatedAt, t.deletedAt ?? null,
       ],
     });
   }
@@ -267,6 +271,11 @@ function transactionsTab(doc: FinanceDoc, includeDeleted: boolean, itemOfTx: Map
         cells: [
           e.id, when, cash, month, cash ? budgetMonth(doc, cash) : null, P(-e.amount), 'refund', orig?.category ?? 'Refund', null, line ? (line.kind === 'budget' ? 'want' : 'need') : null, orig?.method ?? (e.account === 'card' ? e.cardMethod : e.account === 'voucher' ? VOUCHER_METHOD : 'Bank'), eventAccount(e), card && cycle ? `${card.method}-${cycle.end}` : null, null, e.description, false, null, null, counts, counts && line ? line.name : null, null, null, null, null, null, e.refundOf ?? null, null, null, P(0), null, e.updatedAt, null,
         ],
+      });
+    } else if (e.toSavings) {
+      rows.push({
+        sort: `${when}|${e.updatedAt}`,
+        cells: [e.id, when, when, null, budgetMonth(doc, when), P(e.amount), 'transfer', 'Savings', null, null, 'Bank', 'bank', null, null, e.description, false, null, null, false, null, null, null, null, null, null, null, null, null, P(0), null, e.updatedAt, null],
       });
     } else if (e.cardBill) {
       rows.push({
@@ -311,13 +320,14 @@ function cashEventsTab(doc: FinanceDoc, asOf: string): Cell[][] {
     }
   }
   for (const e of eventsOf(doc)) {
-    const kind = e.cardBill ? 'card_bill_payment' : CASH_KIND[e.kind] ?? 'other';
+    const kind = e.cardBill ? 'card_bill_payment' : e.toSavings ? 'transfer_out' : CASH_KIND[e.kind] ?? 'other';
     const signed = e.cardBill || !isInflow(e) ? -e.amount : e.amount;
     const label = EVENT_KINDS.find((k) => k.key === e.kind)?.label ?? e.kind;
-    const from = e.cardBill ? 'bank' : isInflow(e) ? e.description : eventAccount(e);
-    const to = e.cardBill ? e.cardBill : isInflow(e) ? eventAccount(e) : e.description;
+    const from = e.cardBill || e.toSavings ? 'bank' : isInflow(e) ? e.description : eventAccount(e);
+    const to = e.cardBill ? e.cardBill : e.toSavings ? 'savings' : isInflow(e) ? eventAccount(e) : e.description;
     const settled = e.status === 'settled';
-    rows.push({ sort: e.settledOn ?? e.date, cells: [e.id, e.date, kind, P(signed), from, to, e.status, null, e.settledOn, e.refundOf ?? null, e.kind === 'income' && !e.cardBill, settled && e.account !== 'voucher' && !e.cardBill, kind === 'other' ? label : null] });
+    const note = e.toSavings ? e.description : kind === 'other' ? label : null;
+    rows.push({ sort: e.settledOn ?? e.date, cells: [e.id, e.date, kind, P(signed), from, to, e.status, null, e.settledOn, e.refundOf ?? e.reimburses ?? null, e.kind === 'income' && !e.cardBill, settled && e.account !== 'voucher' && !e.cardBill, note] });
   }
   for (const v of doc.vouchers ?? []) {
     if (v.deletedAt) continue;
@@ -353,7 +363,8 @@ function accountTab(doc: FinanceDoc, asOf: string, checks: CheckLine[]): Cell[][
   const todays = checks.filter((c) => c.date === asOf).pop();
   const bank = bankAt(doc, asOf);
   rows.push([asOf, 'bank', todays ? P(todays.actual) : null, P(bank), todays ? P(todays.actual - bank) : null, 'calculated', doc.settings.openingBalance === null ? 'Notebook balance (no opening balance set)' : 'What the bank should hold (Bank page)']);
-  rows.push([asOf, 'savings', null, P(savingsState(doc, asOf).actualTotal), null, 'calculated', 'Savings pot: saved before tracking + finished months']);
+  const moved = movedToSavings(doc, asOf);
+  rows.push([asOf, 'savings', null, P(savingsState(doc, asOf).actualTotal), null, 'calculated', `Savings pot: saved before tracking + finished months${moved ? `; ${(moved / 100).toFixed(2)} of it moved to a savings account` : ''}`]);
   rows.push([asOf, 'wallet', null, P(voucherState(doc, asOf).balance), null, 'calculated', `${VOUCHER_METHOD} voucher balance (not cash)`]);
   for (const card of doc.settings.cards) rows.push([asOf, card.method, null, P(-cardStatus(doc, card, asOf).outstanding), null, 'calculated', 'Owed on the card (negative)']);
   return rows;
@@ -444,7 +455,7 @@ function monthTab(doc: FinanceDoc, asOf: string, months: string[], sums: Map<str
     const close = minDay(cyc.end, asOf);
     const inM = (e: MoneyEvent) => budgetMonth(doc, e.settledOn as string) === m;
     const evs = events.filter(inM);
-    const cash = (e: MoneyEvent) => e.account !== 'voucher' && !e.cardBill;
+    const cash = (e: MoneyEvent) => e.account !== 'voucher' && !e.cardBill && !e.toSavings;
     const before = addDays(cyc.start, -1);
     const txs = live(doc).filter((t) => budgetMonth(doc, t.date) === m && t.method !== VOUCHER_METHOD);
     const bankSpend = sum(txs.filter((t) => !cards.has(t.method)).map((t) => t.amount)) + sum(evs.filter((e) => cash(e) && !isInflow(e) && e.account === 'bank').map((e) => e.amount));
@@ -454,6 +465,7 @@ function monthTab(doc: FinanceDoc, asOf: string, months: string[], sums: Map<str
     const check = checks.filter((c) => c.date >= cyc.start && c.date <= close).pop();
     const plan = plannedSavings(s, m).savings + reliableIncome(doc, m);
     const reimbursed = sum(evs.filter((e) => cash(e) && e.kind === 'reimbursement').map((e) => e.amount));
+    const forOthers = sum(txs.filter((t) => !!t.onBehalfOf).map((t) => t.amount));
     const saved = sm.savings;
     const savedCash = saved + cardBy(iAcc, m) - cardBy(iCash, m);
     const closeDoc = docAsOf(doc, close);
@@ -470,15 +482,15 @@ function monthTab(doc: FinanceDoc, asOf: string, months: string[], sums: Map<str
       P(sum(evs.filter((e) => e.kind === 'refund' && e.account === 'bank').map((e) => e.amount))),
       P(sum(evs.filter((e) => e.kind === 'refund' && e.account === 'card').map((e) => e.amount))),
       P(reimbursed),
-      P(0),
+      P(sum(evs.filter((e) => e.toSavings).map((e) => e.amount))),
       P(bankSpend),
       P(cardBy(iAcc, m)),
       P(sum(evs.filter((e) => !!e.cardBill).map((e) => e.amount))),
       P(fixedPlanned),
       P(fixedPaid),
       P(sm.stillToPay),
-      P(sm.loggedTotal + sm.eventsOut),
-      P(0),
+      P(sm.loggedTotal + sm.eventsOut - forOthers),
+      P(forOthers),
       P(reimbursed),
       P(sum(sm.committed.map((c) => c.logged)) + sm.everyday.logged),
       P(sum(sm.budgets.map((b) => b.logged))),
@@ -544,9 +556,21 @@ function pendingTab(doc: FinanceDoc, asOf: string, months: string[], monthRows: 
     const orig = e.refundOf ? txById.get(e.refundOf) : undefined;
     const type = PENDING_TYPE[e.kind] ?? 'task';
     const next = type === 'refund' ? 'Mark it received when it lands' : type === 'reimbursement' ? (e.status === 'filed' ? 'Follow up on the claim' : 'File the claim') : type === 'cashback' ? 'Check the statement' : e.kind === 'expense' ? 'Pay it, then mark it settled' : 'Mark it settled when it arrives';
-    rows.push([e.id, type, e.description, P(isInflow(e) ? e.amount : -e.amount), orig ? [orig.category, orig.note].filter(Boolean).join(' · ') : null, null, e.status, e.refundOf ?? null, eventAccount(e), next]);
+    const forTx = e.reimburses ? txById.get(e.reimburses) : undefined;
+    const fromWhom = forTx ? forTx.reimbursableFrom ?? null : orig ? [orig.category, orig.note].filter(Boolean).join(' · ') : null;
+    rows.push([e.id, type, e.description, P(isInflow(e) ? e.amount : -e.amount), fromWhom, null, e.status, e.refundOf ?? e.reimburses ?? null, eventAccount(e), next]);
   }
   for (const t of live(doc)) {
+    if (!t.reimbursable) continue;
+    const r = reimbursementState(doc, t);
+    if (r.left > 0) rows.push([`claim-${t.id}`, 'reimbursement', [t.note || t.merchant || t.category, t.onBehalfOf ? `for ${t.onBehalfOf}` : null].filter(Boolean).join(' · '), P(r.left), t.reimbursableFrom ?? null, null, 'not_claimed', t.id, 'bank', 'File the claim (purchase → 💼 Claim)']);
+  }
+  for (const t of live(doc)) {
+    if (t.cashbackExpected && (t.cashbackReceived ?? 0) < t.cashbackExpected && !(t.cashbackVerified && !t.cashbackReceived)) {
+      const card = cardOf(doc, t.method);
+      rows.push([`cbx-${t.id}`, 'cashback', [t.note || t.merchant || t.category, 'expected cashback'].join(' · '), P(t.cashbackExpected - (t.cashbackReceived ?? 0)), card?.name ?? t.method, card ? cardCycles(card, t.date).current.end : null, t.cashbackReceived ? 'partly_received' : 'expected', t.id, accountOf(doc, t.method), 'Enter the cashback received on the purchase']);
+      continue;
+    }
     if (!t.cashbackCheck || t.cashbackVerified) continue;
     const card = cardOf(doc, t.method);
     const close = card ? cardCycles(card, t.date).current.end : null;

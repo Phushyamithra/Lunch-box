@@ -139,6 +139,43 @@ function PayBillDialog({ cards, onClose }: { cards: CardOwed[]; onClose: () => v
   );
 }
 
+/** Money moved from the bank to a savings account, FD or RD: it leaves the bank but is saving, not spending. */
+function ToSavingsDialog({ onClose }: { onClose: () => void }) {
+  const { update } = useFinance();
+  const toast = useSnackbar();
+  const today = dayjs().format(KEY);
+  const [amount, setAmount] = useState<Paise | null>(null);
+  const [date, setDate] = useState(today);
+  const [where, setWhere] = useState('');
+  const ok = amount !== null && amount > 0 && !!date && date <= today;
+  const save = async () => {
+    if (!ok) return;
+    const stamp = new Date().toISOString();
+    const row: MoneyEvent = { id: crypto.randomUUID(), date, kind: 'expense', amount, description: where.trim() ? `To savings: ${where.trim()}` : 'Moved to savings', status: 'settled', settledOn: date, account: 'bank', cardMethod: null, toSavings: true, updatedAt: stamp, deletedAt: null };
+    await update((d) => ({ ...d, events: [...(d.events ?? []), row] }));
+    toast(`🐷 ${formatINR(amount)} moved to savings`);
+    onClose();
+  };
+  return (
+    <Dialog open onClose={onClose} fullWidth maxWidth="xs">
+      <DialogTitle>🐷 Move to savings</DialogTitle>
+      <DialogContent>
+        <Stack spacing={2} sx={{ pt: 1 }}>
+          <AmountField label="Amount moved" value={amount} onChange={setAmount} autoFocus helperText="Comes out of this bank balance. It’s saving, so it never counts as spending." />
+          <TextField label="Where to (optional)" value={where} onChange={(e) => setWhere(e.target.value)} placeholder="Savings account, FD, RD…" inputProps={{ maxLength: 80 }} />
+          <TextField type="date" label="On" value={date} onChange={(e) => setDate(e.target.value)} InputLabelProps={{ shrink: true }} inputProps={{ max: today }} />
+        </Stack>
+      </DialogContent>
+      <DialogActions>
+        <Button onClick={onClose}>Cancel</Button>
+        <Button variant="contained" disabled={!ok} onClick={() => void save()}>
+          Move
+        </Button>
+      </DialogActions>
+    </Dialog>
+  );
+}
+
 /** Finance home: the money in your account, what the cards have used, then everything else. */
 export default function FinanceToday() {
   const { doc } = useFinance();
@@ -148,6 +185,7 @@ export default function FinanceToday() {
   const [moneyIn, setMoneyIn] = useState(false);
   const [payBill, setPayBill] = useState(false);
   const [refund, setRefund] = useState(false);
+  const [toSavings, setToSavings] = useState(false);
   const today = dayjs().format(KEY);
   const month = doc ? budgetMonth(doc, today) : today.slice(0, 7);
   const account = useMemo(() => (doc ? simpleBalance(doc, today) : null), [doc, today]);
@@ -205,6 +243,9 @@ export default function FinanceToday() {
               Pay card bill
             </Button>
           )}
+          <Button variant="outlined" onClick={() => setToSavings(true)}>
+            🐷 To savings
+          </Button>
         </Stack>
         {salaryNear && (
           <Typography variant="body2" color="primary" sx={{ mt: 1.5 }}>
@@ -284,6 +325,7 @@ export default function FinanceToday() {
       )}
       {refund && <RefundDialog onClose={() => setRefund(false)} />}
       {payBill && <PayBillDialog cards={account.cards} onClose={() => setPayBill(false)} />}
+      {toSavings && <ToSavingsDialog onClose={() => setToSavings(false)} />}
       <Dialog open={adding} onClose={() => setAdding(false)} fullWidth maxWidth="sm">
         <DialogTitle>Add expense</DialogTitle>
         <DialogContent>
