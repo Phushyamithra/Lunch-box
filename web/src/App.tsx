@@ -33,6 +33,7 @@ const CategoriesPage = lazy(() => import('./food/CategoriesPage'));
 const FitnessToday = lazy(() => import('./fitness/TodayPage'));
 const FitnessDashboard = lazy(() => import('./fitness/DashboardPage'));
 const FitnessTraining = lazy(() => import('./fitness/TrainingPage'));
+const FitnessExerciseTrends = lazy(() => import('./fitness/ExerciseTrendsPage'));
 const FitnessProgram = lazy(() => import('./fitness/ProgramPage'));
 const FitnessReview = lazy(() => import('./fitness/ReviewPage'));
 const FitnessSettings = lazy(() => import('./fitness/FitnessSettingsPage'));
@@ -115,6 +116,7 @@ function SignedInApp({ client, userId }: { client: SupabaseClient; userId: strin
                       <Route index element={<FitnessToday />} />
                       <Route path="dashboard" element={<FitnessDashboard />} />
                       <Route path="training" element={<FitnessTraining />} />
+                      <Route path="training/exercises" element={<FitnessExerciseTrends />} />
                       <Route path="program" element={<FitnessProgram />} />
                       <Route path="review" element={<FitnessReview />} />
                       <Route path="settings" element={<FitnessSettings />} />

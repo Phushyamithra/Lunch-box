@@ -1,6 +1,8 @@
-import { Alert, Box, Chip, LinearProgress, Stack, Typography, useTheme } from '@mui/material';
+import ChevronRightRoundedIcon from '@mui/icons-material/ChevronRightRounded';
+import { Alert, Box, Button, Chip, LinearProgress, Stack, Typography, useTheme } from '@mui/material';
 import dayjs from 'dayjs';
 import { useMemo } from 'react';
+import { useNavigate } from 'react-router-dom';
 import {
   CartesianGrid,
   ComposedChart,
@@ -37,6 +39,7 @@ const KEY = 'YYYY-MM-DD';
 /** Long-term view: weekly averages first, daily readings in the background. */
 export default function DashboardPage() {
   const theme = useTheme();
+  const navigate = useNavigate();
   const { data } = useFitness();
   const today = dayjs().format(KEY);
 
@@ -197,6 +200,9 @@ export default function DashboardPage() {
               </Box>
             ))}
           </Stack>
+          <Button size="small" sx={{ mt: 1.5, ml: -0.5 }} endIcon={<ChevronRightRoundedIcon />} onClick={() => navigate('/fitness/training/exercises')}>
+            Trends for every exercise
+          </Button>
         </Card>
 
         <Card title="Diet">

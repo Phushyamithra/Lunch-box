@@ -1,6 +1,8 @@
-import { Box, Chip, Stack, Typography, useTheme } from '@mui/material';
+import ChevronRightRoundedIcon from '@mui/icons-material/ChevronRightRounded';
+import { Box, Button, Chip, Stack, Typography, useTheme } from '@mui/material';
 import dayjs from 'dayjs';
 import { useMemo } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { useFitness } from './FitnessContext';
 import { GymCalendarCard } from './GymCalendarCard';
@@ -12,6 +14,7 @@ const SERIES_COLOURS = ['primary', 'secondary', 'info', 'success'] as const;
 /** Session history (with the exercises actually done) and key-lift trends. */
 export default function TrainingPage() {
   const theme = useTheme();
+  const navigate = useNavigate();
   const { data } = useFitness();
   const sessions = useMemo(() => (data ? [...data.sessions].sort((a, b) => b.day.localeCompare(a.day)) : []), [data]);
   if (!data) return null;
@@ -22,6 +25,9 @@ export default function TrainingPage() {
         <GymCalendarCard />
       </Box>
       <Stack spacing={2}>
+        <Button variant="outlined" size="large" fullWidth endIcon={<ChevronRightRoundedIcon />} onClick={() => navigate('/fitness/training/exercises')}>
+          Trends for every exercise
+        </Button>
         {data.settings.key_lifts.map((group) => {
           const series = liftSeries(group, data.sets, data.sessions);
           const names = [...series.keys()];
